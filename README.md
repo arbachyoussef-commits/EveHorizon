@@ -18,6 +18,49 @@ The finite and infinite names describe the intended model/input, not a guarantee
 
 Choose **finite Kahn-style DFS** when the event set is known and finite and maximal-trace information is useful. Choose **infinite BFS** when reaching prefixes in increasing length matters and the frontier can fit in memory. Choose **infinite DFS** when exploring deeply with lower queue pressure is preferable and the model or a trace limiter gives adequate control over long or infinite branches. Performance depends on the event structure, tracker, and branching pattern; these trade-offs should be measured on representative workloads.
 
+## 2. Infinite ES BFS Poset Generation
+The hybrid BFS engine can emit a `Poset<Event>` for every reachable trace prefix, in addition to emitting event sequences. Include `InfiniteES/BFS/posets/BFSPosetGenerator.h` and the header for the chosen tracker, then call `exploreInfiniteHybridBFSPosets` with the initial roots and a BFS poset tracker:
+
+```cpp
+using Tracker = PrimePosetBFSTracker<
+    Event,
+    decltype(get_predecessors),
+    decltype(get_successors),
+    decltype(get_conflicts)>;
+
+auto generator = exploreInfiniteHybridBFSPosets(
+    initial_roots,
+    Tracker(get_predecessors, get_successors, get_conflicts));
+
+while (generator.next())
+{
+    const Poset<Event> &poset = generator.get_value();
+    // Consume poset.events and poset.order.
+}
+```
+
+`Poset<Event>` contains the events in the prefix and an `order` vector of `(predecessor, event)` pairs. Whenever an event fires, the tracker returns predecessor candidates with the newly enabled events. The generator adds a pair from each candidate to the fired event, then projects the relation onto the events in that prefix: any pair with an endpoint outside the prefix is removed. The generator sorts the event list and order pairs for consistent output. It does not compute reflexive or transitive closure.
+
+The way a tracker determines predecessor candidates depends on the event-structure type. Some relations are static, so the tracker can return the event's declared predecessors directly. Other types have alternative enabling explanations, and the particular predecessor set depends on which events fired in that run. Those trackers must retain enough branch-local state to recover the enabling explanation used when the event fires.
+
+| Event structure | BFS poset tracker | How it obtains predecessor candidates |
+| --- | --- | --- |
+| Prime | `PrimePosetBFSTracker` | Returns all declared causal predecessors. The causal relation is fixed, so no run-specific predecessor history is needed. |
+| Bundle | `BundleBFSPosetTracker` | Tracks fired events that satisfied the successor's bundle requirements and returns them when the successor fires. It also returns events inhibited by the fired event, so asymmetric conflict with an event that already fired can appear as an order edge. |
+| Stable | `StableBFSPosetTracker` | Tracks enabling progress per alternative history. When the event fires, it returns the complete enabling set that was satisfied for that run; this preserves which history enabled it. |
+| Flow | `FlowBFSPosetTracker` | Returns all declared causal predecessors, as for prime ESs. Flow enabling can allow some of them to remain unfired, so projection removes those absent from the run. |
+
+Projection is useful when a tracker can cheaply return a safe superset of candidates. For example, a prime or flow tracker can return the full static predecessor list, while the generator keeps only predecessors present in the current prefix. Projection cannot infer which alternative enabling set was used: bundle and stable trackers must track that choice and report the corresponding predecessors themselves. For bundle inhibition candidates, projection keeps only inhibited events that occurred earlier in the run; events inhibited later are absent and their candidate pairs are discarded.
+
+Different traces can produce the same poset. To filter repeated outputs, wrap the generator with `uniqueGenerator` from `InfiniteES/Util.h`:
+
+```cpp
+auto unique_posets = uniqueGenerator(
+    exploreInfiniteHybridBFSPosets(initial_roots, tracker));
+```
+
+The wrapper stores result hashes rather than full posets, reducing memory use. Hash collisions can cause distinct results to be treated as duplicates.
+
 ## 3. Structural Extensibility: Decoupling Trackers from Search Engines
 EveHorizon completely separates how an event structure evaluates rules from how the search space is navigated.
 
@@ -32,16 +75,16 @@ EveHorizon completely separates how an event structure evaluates rules from how 
         [ Stateless / Stateful Trackers ] ◄── Encapsulated Rules
                          │
                          ▼  (Verified by C++20 Concepts)
-       [ Universal Trace Generation Engines ] ◄── Reusable Algorithms
+       [ Universal Trace / Poset Generation Engines ] ◄── Reusable Algorithms
                          │
                          ▼
-       [ Validated Traces / Deadlock Reports ] ◄── The application
+       [ Traces / Posets / Deadlock Reports ] ◄── The application
 
 ## 4. High-Performance Engineering: Zero-Allocation and Modern C++
 EveHorizon is engineered for modern hardware, optimizing execution speed and minimizing memory overhead through standard C++ semantics:
 
-* Asynchronous Coroutines: Search loops use lazy coroutine TraceGenerator wrappers. Computation pauses at every co_yield suspension boundary, generating data only when requested. This give the control to the caller to decide when to stop generating traces.
-* Move Semantics & Lifetime Isolation: Traces are yielded via rvalue move semantics (std::move), passing internal allocation memory directly to the consumer without redundant copying.
+* Asynchronous Coroutines: Search loops use lazy coroutine generators. Computation pauses at every co_yield suspension boundary, generating data only when requested. This gives the caller control over when to stop generating traces or posets.
+* Move Semantics & Lifetime Isolation: Generated values are exposed through the generator while its coroutine is suspended, avoiding generation of later results until requested.
 * Reference-Qualified Engines: Member execution boundaries use reference qualifiers (eg explore() & vs explore() && = delete). The compiler actively forbids launching executions on rvalue temporaries, catching dangling-pointer vulnerabilities at compile time.
 * Contiguous Cache Alignment: Wherever possible, scattered tree lookups are replaced with binary searches over sorted std::vector chunks.
 

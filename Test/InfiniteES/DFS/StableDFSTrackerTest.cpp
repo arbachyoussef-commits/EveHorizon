@@ -183,3 +183,73 @@ TEST(StableDfsTrackerTest, ConflictWithSuccessorPreventsAndDoesNotReportEnableme
     EXPECT_TRUE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("b"));
 }
+
+TEST(StableDfsTrackerTest, DoesNotReportAlreadyEnabledSuccessorAgain)
+{
+    using EventSet = std::vector<std::string>;
+    const auto enablers = [](const std::string &event) -> std::vector<EventSet>
+    {
+        if (event == "d") return {{"a", "b"}, {"c"}};
+        return {EventSet{}};
+    };
+    const auto successors = [](const std::string &event) -> EventSet
+    {
+        if (event == "a" || event == "b" || event == "c") return {"d"};
+        return {};
+    };
+    const auto conflicts = [](const std::string &event) -> EventSet
+    {
+        if (event == "b") return {"c"};
+        if (event == "c") return {"b"};
+        return {};
+    };
+    const EventSet roots{"a", "b", "c"};
+    StableDFSTracker<EventSet, decltype(enablers), decltype(successors), decltype(conflicts)>
+        tracker(roots, enablers, successors, conflicts);
+
+    EXPECT_EQ(tracker.push("c"), EventSet{"d"});
+    EXPECT_TRUE(tracker.is_enabled("d"));
+    EXPECT_TRUE(tracker.push("a").empty());
+    EXPECT_TRUE(tracker.is_enabled("d"));
+
+    tracker.pop("a");
+    tracker.pop("c");
+    EXPECT_FALSE(tracker.is_enabled("d"));
+    EXPECT_TRUE(tracker.is_enabled("b"));
+}
+
+TEST_F(StableDfsTraceExplorerTest, DoesNotDuplicateTraceForAlreadyEnabledSuccessor)
+{
+    using EventSet = std::vector<std::string>;
+    using Trace = std::vector<std::string>;
+    const auto enablers = [](const std::string &event) -> std::vector<EventSet>
+    {
+        if (event == "d") return {{"a", "b"}, {"c"}};
+        return {EventSet{}};
+    };
+    const auto successors = [](const std::string &event) -> EventSet
+    {
+        if (event == "a" || event == "b" || event == "c") return {"d"};
+        return {};
+    };
+    const auto conflicts = [](const std::string &event) -> EventSet
+    {
+        if (event == "b") return {"c"};
+        if (event == "c") return {"b"};
+        return {};
+    };
+    auto tracker_factory = getStableDFSTrackerFactory<EventSet>(enablers, successors, conflicts);
+    auto make_engine = getDFSTraceGenFactory<EventSet>(tracker_factory, NeverPruneTrace{});
+    auto engine = make_engine(EventSet{"a", "b", "c"});
+    auto generator = engine();
+
+    std::vector<Trace> traces;
+    while (generator.next()) traces.push_back(generator.get_value());
+
+    const std::vector<Trace> expected{
+        {},
+        {"a"}, {"a", "b"}, {"a", "b", "d"}, {"a", "c"}, {"a", "c", "d"},
+        {"b"}, {"b", "a"}, {"b", "a", "d"},
+        {"c"}, {"c", "a"}, {"c", "a", "d"}, {"c", "d"}, {"c", "d", "a"}};
+    EXPECT_EQ(traces, expected);
+}

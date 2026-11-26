@@ -75,6 +75,31 @@ TEST(BundleBFSTrackerTest, FireAndPropagateBundleEnabling)
     EXPECT_TRUE(tracker.is_enabled("e"));
 }
 
+TEST(BundleBFSTrackerTest, DoesNotReportAnAlreadyEnabledSuccessorAgain)
+{
+    auto bundles = [](const std::string &event) -> std::vector<std::vector<std::string>>
+    {
+        if (event == "d") return {{"a", "b"}};
+        return {};
+    };
+    auto successors = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "a" || event == "b") return {"d"};
+        return {};
+    };
+    BundleBFSTracker<std::string, decltype(bundles), decltype(successors), decltype(no_conf)>
+        tracker(bundles, successors, no_conf);
+    tracker.register_discovered_node("a");
+    tracker.register_discovered_node("b");
+
+    EXPECT_THAT(tracker.fire_and_propagate("a"), ElementsAre("d"));
+    EXPECT_TRUE(tracker.is_enabled("d"));
+    // This fixture lets both bundle members fire to exercise the tracker
+    // transition independently of bundle-member conflict pruning.
+    EXPECT_THAT(tracker.fire_and_propagate("b"), ElementsAre());
+    EXPECT_TRUE(tracker.is_enabled("d"));
+}
+
 TEST(BundleBFSTrackerTest, ConflictVaporization)
 {
     auto get_bundles = [](const std::string &n) -> std::vector<std::vector<std::string>>
@@ -267,6 +292,32 @@ TEST(BundleBfsTraceExplorerTest, ProducesExpectedBundleTraces)
         {"e1", "e3", "e4"},
         {"e3", "e1", "e4"},
     };
+    ASSERT_THAT(traces, UnorderedElementsAreArray(expected));
+    EXPECT_TRUE(has_breadth_first_trace_order(traces));
+}
+
+TEST(BundleBfsTraceExplorerTest, DoesNotDuplicateTraceForAlreadyEnabledSuccessor)
+{
+    auto bundles = [](const std::string &event) -> std::vector<std::vector<std::string>>
+    {
+        if (event == "d") return {{"c"}};
+        return {};
+    };
+    auto successors = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "a" || event == "c") return {"d"};
+        return {};
+    };
+    BundleBFSTracker<std::string, decltype(bundles), decltype(successors), decltype(no_conf)>
+        tracker(bundles, successors, no_conf);
+    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"a", "c"}, tracker);
+
+    std::vector<std::vector<std::string>> traces;
+    while (generator.next()) traces.push_back(generator.get_value());
+
+    const std::vector<std::vector<std::string>> expected{
+        {}, {"a"}, {"c"}, {"a", "c"}, {"c", "a"}, {"c", "d"},
+        {"a", "c", "d"}, {"c", "a", "d"}, {"c", "d", "a"}};
     ASSERT_THAT(traces, UnorderedElementsAreArray(expected));
     EXPECT_TRUE(has_breadth_first_trace_order(traces));
 }

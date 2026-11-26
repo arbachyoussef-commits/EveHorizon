@@ -83,6 +83,37 @@ TEST(StableBFSTrackerTest, FireAndPropagateSimpleEnabling)
     EXPECT_TRUE(tracker.is_enabled(2));
 }
 
+TEST(StableBFSTrackerTest, DoesNotReportAnAlreadyEnabledSuccessorAgain)
+{
+    auto histories = [](const std::string &event) -> std::vector<std::vector<std::string>>
+    {
+        if (event == "d") return {{"a", "b"}, {"c"}};
+        return {{}};
+    };
+    auto successors = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "a" || event == "b" || event == "c") return {"d"};
+        return {};
+    };
+    auto conflicts = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "b") return {"c"};
+        if (event == "c") return {"b"};
+        return {};
+    };
+
+    StableBFSTracker<std::string, decltype(histories), decltype(successors), decltype(conflicts)>
+        tracker(histories, successors, conflicts);
+    for (const auto *event : {"a", "b", "c"}) tracker.register_discovered_node(event);
+
+    EXPECT_THAT(tracker.fire_and_propagate("c"), testing::ElementsAre("d"));
+    EXPECT_TRUE(tracker.is_enabled("d"));
+
+    // d remains enabled through {c}; firing independent event a must not
+    // report d a second time just because a is also a declared successor.
+    EXPECT_THAT(tracker.fire_and_propagate("a"), testing::ElementsAre());
+}
+
 TEST(StableBFSTrackerTest, StableCausalityOrLogic)
 {
     TestTracker tracker(get_enablers, get_successors, get_conflicts);
@@ -130,6 +161,19 @@ TEST(StableBFSTrackerTest, SymmetricConflictVaporization)
 
     // 6 should no longer be in the watch list/enabled
     EXPECT_FALSE(tracker.is_enabled(6));
+}
+
+TEST(StableBFSTrackerTest, InhibitionClearsEnablingCounters)
+{
+    TestTracker::EventState state;
+    state.missing_counts_per_set = {2, 1};
+
+    EXPECT_FALSE(state.get_inhibited());
+    state.set_inhibited();
+
+    EXPECT_TRUE(state.get_inhibited());
+    EXPECT_TRUE(state.missing_counts_per_set.empty());
+    EXPECT_FALSE(state.is_enabled());
 }
 
 TEST(StableBFSTrackerTest, FireErasesSelf)
@@ -273,6 +317,40 @@ TEST(StableBfsTraceExplorerTest, ProducesExpectedStableTraces)
 
     auto expected = std::vector<std::vector<int>>{
         {}, {1}, {2}, {4}, {1, 3}, {2, 3}, {1, 4}, {4, 1}, {2, 4}, {4, 2}};
+    ASSERT_THAT(traces, UnorderedElementsAreArray(expected));
+    EXPECT_TRUE(has_breadth_first_trace_order(traces));
+}
+
+TEST(StableBfsTraceExplorerTest, DoesNotDuplicateTraceWhenAlreadyEnabledSuccessorIsVisited)
+{
+    auto histories = [](const std::string &event) -> std::vector<std::vector<std::string>>
+    {
+        if (event == "d") return {{"a", "b"}, {"c"}};
+        return {{}};
+    };
+    auto successors = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "a" || event == "b" || event == "c") return {"d"};
+        return {};
+    };
+    auto conflicts = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "b") return {"c"};
+        if (event == "c") return {"b"};
+        return {};
+    };
+
+    using Tracker = StableBFSTracker<std::string, decltype(histories), decltype(successors), decltype(conflicts)>;
+    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"a", "b", "c"}, Tracker(histories, successors, conflicts));
+
+    std::vector<std::vector<std::string>> traces;
+    while (generator.next()) traces.push_back(generator.get_value());
+
+    const std::vector<std::vector<std::string>> expected{
+        {}, {"a"}, {"b"}, {"c"},
+        {"a", "b"}, {"a", "c"}, {"b", "a"}, {"c", "a"}, {"c", "d"},
+        {"a", "b", "d"}, {"a", "c", "d"}, {"b", "a", "d"},
+        {"c", "a", "d"}, {"c", "d", "a"}};
     ASSERT_THAT(traces, UnorderedElementsAreArray(expected));
     EXPECT_TRUE(has_breadth_first_trace_order(traces));
 }

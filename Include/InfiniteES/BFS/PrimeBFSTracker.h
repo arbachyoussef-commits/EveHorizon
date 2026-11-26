@@ -12,7 +12,7 @@ template <typename Node, class EnablersGetter, class SuccessorGetter, class Inhi
              EventRangeGetter<InhibitedGetter, Node>
 struct PrimeBFSTracker : BundleBFSTracker<
                              Node,
-                             PrimeToBundleCausalityAdaptor<Node, EnablersGetter>,
+                             PrimeAsBundleCausalityAdaptor<Node, EnablersGetter>,
                              SuccessorGetter,
                              InhibitedGetter>
 {
@@ -20,7 +20,7 @@ struct PrimeBFSTracker : BundleBFSTracker<
     PrimeBFSTracker(EnablersGetter e, SuccessorGetter s, InhibitedGetter i)
         : BundleBFSTracker<
               Node,
-              PrimeToBundleCausalityAdaptor<Node, EnablersGetter>,
+              PrimeAsBundleCausalityAdaptor<Node, EnablersGetter>,
               SuccessorGetter,
               InhibitedGetter>(wrapPrimeAsBundle<Node>(std::move(e)), std::move(s), std::move(i)) {}
 };

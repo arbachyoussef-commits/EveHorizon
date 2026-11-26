@@ -52,16 +52,15 @@ private:
 
     auto sorted_conflicts_of(const Event &n)
     {
-        auto &&conflicts = get_conflicts_(n);
-        std::vector<Event> sorted_conflicts(std::begin(conflicts), std::end(conflicts));
-        std::sort(sorted_conflicts.begin(), sorted_conflicts.end());
-        return sorted_conflicts;
+        std::vector<Event> conflicts = materialize_range(get_conflicts_(n));
+        std::sort(conflicts.begin(), conflicts.end());
+        return conflicts;
     }
 
 public:
     /**
-     * Constructor for the StableBFSTracker.
-     * @param predecessor_getter A callable that retrieves the enabling sets for a given event. It must return the exact same predecessors for an event (in the same order) if it is called multiple times, as the tracker relies on the order to update missing counts correctly.
+     * Constructor for the FlowBFSTracker.
+     * @param predecessor_getter A callable that retrieves the predecessors for a given event. It must return the exact same predecessors for an event (in the same order) if it is called multiple times, as the tracker relies on the order to update missing counts correctly.
      * @param successores_getter A callable that retrieves the successors for a given event.
      * @param conflicts_getter A callable that retrieves the conflicts for a given event.
      */
@@ -119,8 +118,7 @@ public:
             --state.missing_predecessors;
 
             // fetch the predecessors, iterate over them with an index
-            std::size_t idx = 0;
-            for (const auto &pred : get_predecessors_(succ))
+            for (std::size_t idx = 0; const auto &pred : get_predecessors_(succ))
             {
                 // If any predecessor conflicts with the fired event, it is no longer needed for the successor to happen
                 // So we reduce the missing_predecessors counter, unless it has been disabled by another predecessor before

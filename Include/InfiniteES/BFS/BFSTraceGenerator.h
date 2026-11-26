@@ -1,91 +1,147 @@
 #pragma once
-#include <vector>
-#include <queue>
-#include <set>
-#include <unordered_map>
-#include <ranges>
-#include <coroutine>
-#include <functional>
-#include <memory>
+
 #include <algorithm>
+#include <memory>
+#include <queue>
+#include <ranges>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
 #include "EveHorizonConcepts.h"
 #include "InfiniteES/Util.h"
 
-template <typename Node>
-struct PathNode
+namespace bfs_generator_detail
 {
-    Node event;
+template <typename Event, bool TrackPredecessors>
+struct PathMetadata
+{
+};
+
+template <typename Event>
+struct PathMetadata<Event, true>
+{
+    std::vector<Event> predecessors;
+};
+
+template <typename Event, bool TrackPredecessors>
+struct PathNode : PathMetadata<Event, TrackPredecessors>
+{
+    Event event;
     std::shared_ptr<PathNode> parent;
 
-    // Flatten to a vector ONLY when yielding to the user
-    void flatten(std::vector<Node> &path) const
+    PathNode(Event value, std::shared_ptr<PathNode> previous)
+        : event(std::move(value)), parent(std::move(previous)) {}
+
+    void flatten(std::vector<Event> &path) const
+        requires(!TrackPredecessors)
     {
         path.clear();
-        for (const PathNode *curr = this; curr != nullptr; curr = curr->parent.get())
-        {
-            path.push_back(curr->event);
-        }
+        for (const PathNode *current = this; current != nullptr; current = current->parent.get())
+            path.push_back(current->event);
         std::reverse(path.begin(), path.end());
+    }
+
+    void flatten(Poset<Event> &poset) const
+        requires(TrackPredecessors)
+    {
+        poset.clear();
+        for (const PathNode *current = this; current != nullptr; current = current->parent.get())
+        {
+            poset.events.push_back(current->event);
+            for (const auto &predecessor : current->predecessors)
+                poset.order.push_back({predecessor, current->event});
+        }
+        poset.sortAndProjectOrderOnEvents();
     }
 };
 
-template <typename Node, typename LocalBFSTracker>
-struct BFSBranchState
+template <typename Event, typename Tracker, bool TrackPredecessors>
+struct BranchState
 {
-    std::shared_ptr<PathNode<Node>> path_tail;
-    std::vector<Node> frontier;
-    LocalBFSTracker local_tracker;
+    std::shared_ptr<PathNode<Event, TrackPredecessors>> path_tail;
+    std::vector<Event> frontier;
+    Tracker local_tracker;
 };
 
-/**
- * Fully encapsulated C++20 Hybrid BFS Trace Generator.
- * Safely traverses infinite event structures with zero historical memory lookup penalties.
- */
+template <typename Event, bool TrackPredecessors>
+using OutputGenerator = std::conditional_t<
+    TrackPredecessors,
+    Generator<Poset<Event>>,
+    TraceGenerator<Event>>;
+
+template <bool TrackPredecessors, std::ranges::input_range InitialRoots, typename Tracker>
+    requires(
+        (TrackPredecessors && BFSPosetTracker<Tracker, std::ranges::range_value_t<InitialRoots>>) ||
+        (!TrackPredecessors && BFSTracker<Tracker, std::ranges::range_value_t<InitialRoots>>))
+auto explore(InitialRoots initial_roots, Tracker initial_tracker)
+    -> OutputGenerator<std::ranges::range_value_t<InitialRoots>, TrackPredecessors>
+{
+    using Event = std::ranges::range_value_t<InitialRoots>;
+    using Branch = BranchState<Event, Tracker, TrackPredecessors>;
+    using Output = std::conditional_t<TrackPredecessors, Poset<Event>, std::vector<Event>>;
+
+    std::queue<Branch> branches;
+    Output result;
+
+    std::vector<Event> roots;
+    for (auto &&root : initial_roots)
+        roots.emplace_back(std::forward<decltype(root)>(root));
+
+    Branch root_branch{nullptr, std::move(roots), std::move(initial_tracker)};
+    for (const auto &root : root_branch.frontier)
+        root_branch.local_tracker.register_discovered_node(root);
+    branches.push(std::move(root_branch));
+
+    while (!branches.empty())
+    {
+        auto current = std::move(branches.front());
+        branches.pop();
+
+        if (current.path_tail)
+            current.path_tail->flatten(result);
+        else
+            result.clear();
+
+        co_yield result;
+
+        for (const auto &next_event : current.frontier)
+        {
+            Branch next{std::make_shared<PathNode<Event, TrackPredecessors>>(next_event, current.path_tail), {}, current.local_tracker};
+            std::vector<Event> newly_enabled;
+
+            if constexpr (TrackPredecessors)
+            {
+                auto fire_result = next.local_tracker.fire_and_propagate(next_event);
+                next.path_tail->predecessors = std::move(fire_result.predecessors);
+                newly_enabled = std::move(fire_result.newly_enabled);
+            }
+            else
+                newly_enabled = next.local_tracker.fire_and_propagate(next_event);
+
+            for (const auto &candidate : current.frontier)
+                if (candidate != next_event && next.local_tracker.is_enabled(candidate))
+                    next.frontier.push_back(candidate);
+
+            next.frontier.insert(next.frontier.end(), newly_enabled.begin(), newly_enabled.end());
+            branches.push(std::move(next));
+        }
+    }
+}
+}
+
+template <typename Node>
+using PathNode = bfs_generator_detail::PathNode<Node, false>;
+
+template <typename Node, typename LocalBFSTracker>
+using BFSBranchState = bfs_generator_detail::BranchState<Node, LocalBFSTracker, false>;
+
+/** Generate BFS prefixes as event sequences. */
 template <typename Node, typename LocalBFSTracker>
     requires BFSTracker<LocalBFSTracker, Node>
 TraceGenerator<Node> exploreInfiniteHybridBFS(
     std::vector<Node> initialRoots,
     LocalBFSTracker initialTracker)
 {
-    std::queue<BFSBranchState<Node, LocalBFSTracker>> q;
-    std::vector<Node> result_path; // Reusable vector for flattening paths when yielding
-
-    // Bootstrapping the initial state entry
-    BFSBranchState<Node, LocalBFSTracker> root_state{nullptr, std::move(initialRoots), std::move(initialTracker)};
-    for (const auto &r : root_state.frontier)
-        root_state.local_tracker.register_discovered_node(r);
-
-    q.push(std::move(root_state));
-
-    while (!q.empty())
-    {
-        auto current = std::move(q.front());
-        q.pop();
-
-        // Yield the current prefix path sequence by flattening the shared tree node
-        if (current.path_tail)
-            current.path_tail->flatten(result_path);
-        else
-            result_path.clear();
-
-        co_yield result_path;
-
-        for (const auto &next_event : current.frontier)
-        {
-            // Fork the branch tracker. O(1) pointer management for the path
-            BFSBranchState<Node, LocalBFSTracker> next_state{std::make_shared<PathNode<Node>>(next_event, current.path_tail), {}, current.local_tracker};
-
-            // O(1) incremental counter advancement and horizon discovery
-            const auto &newly_discovered = next_state.local_tracker.fire_and_propagate(next_event);
-
-            // Compile the next localized frontier wavefront
-            for (const auto &f : current.frontier)
-                if (f != next_event && next_state.local_tracker.is_enabled(f))
-                    next_state.frontier.push_back(f);
-
-            next_state.frontier.insert(next_state.frontier.end(), std::begin(newly_discovered), std::end(newly_discovered));
-
-            q.push(std::move(next_state));
-        }
-    }
+    return bfs_generator_detail::explore<false>(std::move(initialRoots), std::move(initialTracker));
 }

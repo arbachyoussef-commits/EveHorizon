@@ -302,3 +302,62 @@ TEST(BundleDfsTrackerTest, PreviouslyInhibitedSuccessorStaysDisabledWhenEnablerF
     EXPECT_TRUE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("e"));
 }
+
+TEST(BundleDfsTrackerTest, DoesNotReportAlreadyEnabledSuccessorAgain)
+{
+    using EventSet = std::vector<std::string>;
+    const auto bundles = [](const std::string &event) -> std::vector<EventSet>
+    {
+        if (event == "d") return {{"a", "b"}};
+        return {};
+    };
+    const auto successors = [](const std::string &event) -> EventSet
+    {
+        if (event == "a" || event == "b") return {"d"};
+        return {};
+    };
+    const auto inhibitors = [](const std::string &) -> EventSet { return {}; };
+    const EventSet roots{"a", "b"};
+    BundleDFSTracker<EventSet, decltype(bundles), decltype(successors), decltype(inhibitors)>
+        tracker(roots, bundles, successors, inhibitors);
+
+    EXPECT_EQ(tracker.push("a"), EventSet{"d"});
+    EXPECT_TRUE(tracker.is_enabled("d"));
+    EXPECT_TRUE(tracker.push("b").empty());
+    EXPECT_TRUE(tracker.is_enabled("d"));
+
+    tracker.pop("b");
+    EXPECT_TRUE(tracker.is_enabled("d"));
+    tracker.pop("a");
+    EXPECT_FALSE(tracker.is_enabled("d"));
+}
+
+TEST_F(BundleDfsTraceExplorerTest, DoesNotDuplicateTraceForAlreadyEnabledSuccessor)
+{
+    using EventSet = std::vector<std::string>;
+    using Trace = std::vector<std::string>;
+    const auto bundles = [](const std::string &event) -> std::vector<EventSet>
+    {
+        if (event == "d") return {{"a", "b"}};
+        return {};
+    };
+    const auto successors = [](const std::string &event) -> EventSet
+    {
+        if (event == "a" || event == "b") return {"d"};
+        return {};
+    };
+    const auto inhibitors = [](const std::string &) -> EventSet { return {}; };
+    auto tracker_factory = getBundleDFSTrackerFactory<EventSet>(bundles, successors, inhibitors);
+    auto make_engine = getDFSTraceGenFactory<EventSet>(tracker_factory, NeverPruneTrace{});
+    auto engine = make_engine(EventSet{"a", "b"});
+    auto generator = engine();
+
+    std::vector<Trace> traces;
+    while (generator.next()) traces.push_back(generator.get_value());
+
+    const std::vector<Trace> expected{
+        {},
+        {"a"}, {"a", "b"}, {"a", "b", "d"}, {"a", "d"}, {"a", "d", "b"},
+        {"b"}, {"b", "a"}, {"b", "a", "d"}, {"b", "d"}, {"b", "d", "a"}};
+    EXPECT_EQ(traces, expected);
+}

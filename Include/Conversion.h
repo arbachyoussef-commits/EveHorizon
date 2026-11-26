@@ -1,52 +1,58 @@
+#pragma once
 #include <vector>
 #include <type_traits>
 #include <utility>
 #include <ranges>
 #include <array>
 #include <algorithm>
+#include <functional>
 #include "EveHorizonConcepts.h"
 
 /**
  * Automatically wraps a Prime causality function into a Stable one.
- * Uses the vector initializer-list constructor to wrap the single history.
+ * Wraps the predecessor range in a single-element outer container.
  */
-template <typename Node, typename PredesessorGetter>
-    requires EventRangeGetter<PredesessorGetter, Node>
-auto wrapPrimeAsStable(PredesessorGetter p_pred_func)
-{
-    using RangeT = std::invoke_result_t<PredesessorGetter, const Node &>;
-
-    return [p_pred_func](const Node &n)
-    {
-        // Construct an array of size 1 containing the moved predecessors range
-        return std::array<RangeT, 1>{p_pred_func(n)};
-    };
-}
-
-template <typename Node, typename PredesessorGetter, typename InnerContainerT = std::array<Node, 1>>
-struct PrimeToBundleCausalityAdaptor
+template <typename Node, typename PredesessorGetter,
+          typename InnerContainerT = std::array<std::invoke_result_t<PredesessorGetter, const Node &>, 1>>
+struct PrimeAsStableCausalityAdaptor
 {
     PredesessorGetter p_pred_func;
-    PrimeToBundleCausalityAdaptor(PredesessorGetter p_pred_func) : p_pred_func(p_pred_func) {}
 
     auto operator()(const Node &n) const
     {
-        // 1. Get the predecessors (RangeT)
-        // 2. Moving it into the pipeline creates an std::ranges::owning_view
+        return InnerContainerT{p_pred_func(n)};
+    }
+};
+
+template <typename Node, typename PredesessorGetter,
+          typename InnerContainerT = std::array<std::invoke_result_t<PredesessorGetter, const Node &>, 1>>
+    requires EventRangeGetter<PredesessorGetter, Node>
+auto wrapPrimeAsStable(PredesessorGetter p_pred_func)
+{
+    return PrimeAsStableCausalityAdaptor<Node, PredesessorGetter, InnerContainerT>{std::move(p_pred_func)};
+}
+
+/**
+ * Returns an owning view that captures the moved predecessors.
+ * Each element is lazily wrapped in the configured single-element container.
+ */
+template <typename Node, typename PredesessorGetter, typename InnerContainerT = std::array<Node, 1>>
+struct PrimeAsBundleCausalityAdaptor
+{
+    PredesessorGetter p_pred_func;
+
+    auto operator()(const Node &n) const
+    {
         return std::views::all(p_pred_func(n)) | std::views::transform([](const auto &p)
                                                                        { return InnerContainerT{p}; });
     }
 };
 
-/**
- * Returns an owning view that captures the moved predecessors.
- * Each element is lazily wrapped in a single-element vector.
- */
 template <typename Node, typename PredesessorGetter, typename InnerContainerT = std::array<Node, 1>>
     requires EventRangeGetter<PredesessorGetter, Node>
 auto wrapPrimeAsBundle(PredesessorGetter p_pred_func)
 {
-    return PrimeToBundleCausalityAdaptor<Node, PredesessorGetter, InnerContainerT>{p_pred_func};
+    return PrimeAsBundleCausalityAdaptor<Node, PredesessorGetter, InnerContainerT>{std::move(p_pred_func)};
 }
 
 /**
@@ -54,10 +60,11 @@ auto wrapPrimeAsBundle(PredesessorGetter p_pred_func)
  * Automatically deduces Node type from the return of get_bundles_func.
  */
 template <typename Node, typename BundleGetter>
-    requires NestedEventRangeGetter<BundleGetter, Node>
-auto wrapBundleAsStable(BundleGetter get_bundles_func)
+struct BundleAsStableCausalityAdaptor
 {
-    return [get_bundles_func](const Node &n) -> std::vector<std::vector<Node>>
+    BundleGetter get_bundles_func;
+
+    auto operator()(const Node &n) const -> std::vector<std::vector<Node>>
     {
         auto bundles = get_bundles_func(n);
 
@@ -89,16 +96,67 @@ auto wrapBundleAsStable(BundleGetter get_bundles_func)
         }
 
         return dnf_histories;
-    };
+    }
+};
+
+template <typename Node, typename BundleGetter>
+    requires NestedEventRangeGetter<BundleGetter, Node>
+auto wrapBundleAsStable(BundleGetter get_bundles_func)
+{
+    return BundleAsStableCausalityAdaptor<Node, BundleGetter>{std::move(get_bundles_func)};
+}
+
+/**
+ * Converts Bundle causality (AND-of-ORs) to Flow causality by listing every
+ * event appearing in an enabling bundle as a flow predecessor. The conflict
+ * getter is intentionally not transformed; pass the original conflict getter
+ * to the Flow tracker separately.
+ *
+ * This is a semantics-preserving conversion only when each bundle's members
+ * are pairwise conflicting (and the ES's conflict relation does not let an
+ * event outside a bundle discharge that bundle's condition). Under those
+ * assumptions, firing one member of a bundle satisfies its flow predecessor
+ * requirement, while the other members are discharged by conflict. General
+ * Bundle ESs, which allow compatible members in a bundle, cannot be converted
+ * to Flow ESs by flattening causality alone.
+ */
+template <typename Node, typename BundleGetter>
+struct BundleAsFlowCausalityAdaptor
+{
+    BundleGetter get_bundles_func;
+
+    auto operator()(const Node &event) const
+    {
+        std::vector<Node> predecessors;
+        for (const auto &bundle : get_bundles_func(event))
+        {
+            for (const auto &member : bundle)
+                predecessors.push_back(member);
+        }
+
+        std::ranges::sort(predecessors, std::less<>{});
+        auto unique_end = std::ranges::unique(predecessors).begin();
+        predecessors.erase(unique_end, predecessors.end());
+        return predecessors;
+    }
+};
+
+template <typename Node, typename BundleGetter>
+    requires NestedEventRangeGetter<BundleGetter, Node> &&
+             std::strict_weak_order<std::less<>, const Node &, const Node &> &&
+             std::equality_comparable<Node>
+auto wrapBundleAsFlow(BundleGetter get_bundles_func)
+{
+    return BundleAsFlowCausalityAdaptor<Node, BundleGetter>{std::move(get_bundles_func)};
 }
 
 template <typename Node, typename FlowEnablersGetter, typename ConflictsGetter>
-    requires EventRangeGetter<FlowEnablersGetter, Node> &&
-             EventRangeGetter<ConflictsGetter, Node>
-auto wrapFlowAsStable(FlowEnablersGetter get_flow_preds, ConflictsGetter get_conflicts)
+struct FlowAsStableCausalityAdaptor
 {
+    FlowEnablersGetter get_flow_preds;
+    ConflictsGetter get_conflicts;
 
-    return [get_flow_preds, get_conflicts](const Node &e) -> std::vector<std::vector<Node>>
+    auto operator()(const Node &e) const -> std::vector<std::vector<Node>>
     {
         auto as_vector = [](auto &&range)
         {
@@ -118,7 +176,7 @@ auto wrapFlowAsStable(FlowEnablersGetter get_flow_preds, ConflictsGetter get_con
         std::ranges::sort(confs_of_e);
 
         // A lazy, zero-allocation view that filters raw conflicts down to relevant predecessors
-        auto get_relevant_rivals_view = [&preds, &get_conflicts](const Node &node)
+        auto get_relevant_rivals_view = [this, &preds](const Node &node)
         {
             return get_conflicts(node) | std::views::filter([&preds](const auto &r)
                                                             { return std::ranges::binary_search(preds, r); });
@@ -205,5 +263,14 @@ auto wrapFlowAsStable(FlowEnablersGetter get_flow_preds, ConflictsGetter get_con
 
         explore(0, explore);
         return minimal_histories;
-    };
+    }
+};
+
+template <typename Node, typename FlowEnablersGetter, typename ConflictsGetter>
+    requires EventRangeGetter<FlowEnablersGetter, Node> &&
+             EventRangeGetter<ConflictsGetter, Node>
+auto wrapFlowAsStable(FlowEnablersGetter get_flow_preds, ConflictsGetter get_conflicts)
+{
+    return FlowAsStableCausalityAdaptor<Node, FlowEnablersGetter, ConflictsGetter>{
+        std::move(get_flow_preds), std::move(get_conflicts)};
 }

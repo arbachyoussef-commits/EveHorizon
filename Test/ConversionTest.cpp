@@ -398,4 +398,81 @@ TEST(FlowToStableConversionTest, FourEventMaskingDiamond) {
 
     EXPECT_THAT(res("E"), testing::UnorderedElementsAreArray(E_enabling_sets));
 }
+
+class BundleToFlowConversionTest : public ::testing::Test
+{
+protected:
+    using Bundles = std::vector<std::vector<Node>>;
+};
+
+TEST_F(BundleToFlowConversionTest, NoBundlesProducesNoCausalPredecessors)
+{
+    auto get_bundles = [](const Node &) { return Bundles{}; };
+    auto to_flow = wrapBundleAsFlow<Node>(get_bundles);
+
+    EXPECT_TRUE(to_flow(Node{10}).empty());
+}
+
+TEST_F(BundleToFlowConversionTest, CollectsMembersAcrossBundles)
+{
+    auto get_bundles = [](const Node &event)
+    {
+        if (event.id == 10)
+            return Bundles{{Node{3}, Node{1}}, {Node{8}}};
+        return Bundles{};
+    };
+    auto to_flow = wrapBundleAsFlow<Node>(get_bundles);
+
+    const auto predecessors = to_flow(Node{10});
+    ASSERT_EQ(predecessors.size(), 3u);
+    EXPECT_EQ(predecessors[0].id, 1);
+    EXPECT_EQ(predecessors[1].id, 3);
+    EXPECT_EQ(predecessors[2].id, 8);
+}
+
+TEST_F(BundleToFlowConversionTest, RemovesMembersSharedAcrossBundles)
+{
+    auto get_bundles = [](const Node &event)
+    {
+        if (event.id == 10)
+            return Bundles{{Node{3}, Node{1}}, {Node{3}, Node{8}}, {Node{1}}};
+        return Bundles{};
+    };
+    auto to_flow = wrapBundleAsFlow<Node>(get_bundles);
+
+    const auto predecessors = to_flow(Node{10});
+    ASSERT_EQ(predecessors.size(), 3u);
+    EXPECT_EQ(predecessors[0].id, 1);
+    EXPECT_EQ(predecessors[1].id, 3);
+    EXPECT_EQ(predecessors[2].id, 8);
+}
+
+TEST_F(BundleToFlowConversionTest, RemovesDuplicatesWithinOneBundle)
+{
+    auto get_bundles = [](const Node &event)
+    {
+        if (event.id == 10)
+            return Bundles{{Node{2}, Node{2}, Node{5}}};
+        return Bundles{};
+    };
+    auto to_flow = wrapBundleAsFlow<Node>(get_bundles);
+
+    const auto predecessors = to_flow(Node{10});
+    ASSERT_EQ(predecessors.size(), 2u);
+    EXPECT_EQ(predecessors[0].id, 2);
+    EXPECT_EQ(predecessors[1].id, 5);
+}
+
+TEST_F(BundleToFlowConversionTest, EmptyBundleAddsNoPredecessor)
+{
+    auto get_bundles = [](const Node &event)
+    {
+        if (event.id == 10)
+            return Bundles{{}};
+        return Bundles{};
+    };
+    auto to_flow = wrapBundleAsFlow<Node>(get_bundles);
+
+    EXPECT_TRUE(to_flow(Node{10}).empty());
+}
  

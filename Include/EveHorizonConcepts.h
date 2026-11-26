@@ -178,3 +178,42 @@ concept BFSTracker =
         requires std::same_as<std::ranges::range_value_t<std::invoke_result_t<decltype(&Tracker::fire_and_propagate), Tracker *, const Node &>>, Node>;
     };
 
+//  Poset Generation Concepts
+
+    template <typename Event>
+    struct FireResult
+    {
+        std::vector<Event> predecessors;
+        std::vector<Event> newly_enabled;
+    }; 
+
+/**
+ * C++20 Concept defining a Hybrid Kahn-BFS Tracker.
+ * Enforces the incremental local-state mutations and branch copy-constructibility.
+ *
+ * @tparam Tracker The concrete tracker implementation type.
+ * @tparam Node The underlying event node type.
+ * @tparam RangeTrait A struct trait defining range expectations for discovery (defaults to standard range).
+ */
+template <
+    typename Tracker,
+    typename Node>
+concept BFSPosetTracker =
+    std::copy_constructible<Tracker> && // Enforces that branches can safely copy the tracker state
+    requires(Tracker t, const Tracker ct, const Node &n) {
+        // 1. Enforce node discovery registration signature
+        // Used to register initially enabled events
+        t.register_discovered_node(n);
+
+        // 2. Enforce the presence of the pure read-only enablement check
+        // Returns true iff n is tracked and is enabled
+        { ct.is_enabled(n) } -> std::convertible_to<bool>;
+
+        // 3. Enforce the execution and return type capabilities of the core propagation step
+        // It is called on one of the enabled events which were checked through is_enabled(n), to denote the firing of n
+        // It must return a range of newly enabled functions, which are direct successors of n, or enabled only after n is fired
+        // t.fire_and_propagate(n);
+
+        requires std::same_as<std::invoke_result_t<decltype(&Tracker::fire_and_propagate), Tracker *, const Node &>, FireResult<Node>>;
+    };
+
