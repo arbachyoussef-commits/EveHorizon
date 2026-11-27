@@ -57,7 +57,7 @@ private:
 
     BundleGetter get_bundles_;
     SuccessorGetter get_successors_;
-    InhibitorGetter get_inhibitors_;
+    InhibitorGetter get_inhibited_by_;
     std::unordered_map<Event, EventState> states_;
     std::vector<UndoFrame> undo_stack_;
 
@@ -101,10 +101,10 @@ public:
     BundleDFSTracker(const EventSet &initial_roots,
                      BundleGetter get_bundles,
                      SuccessorGetter get_successors,
-                     InhibitorGetter get_inhibitors)
+                     InhibitorGetter get_inhibited_by)
         : get_bundles_(std::move(get_bundles)),
           get_successors_(std::move(get_successors)),
-          get_inhibitors_(std::move(get_inhibitors))
+          get_inhibited_by_(std::move(get_inhibited_by))
     {
         for (const auto &root : initial_roots)
             ensure_state_registered(root);
@@ -131,7 +131,7 @@ public:
         UndoFrame undo{fired_event, {}, {}, {fired_event}};
 
         // Apply inhibitors before enabling updates, matching BundleBFSTracker.
-        for (const auto &inhibited : get_inhibitors_(fired_event))
+        for (const auto &inhibited : get_inhibited_by_(fired_event))
         {
             ++ensure_state_registered(inhibited).inhibitor_count;
             undo.inhibited_events.push_back(inhibited);
@@ -196,13 +196,13 @@ public:
 template <typename EventSet, typename BundleGetter, typename SuccessorGetter, typename InhibitorGetter>
 auto getBundleDFSTrackerFactory(BundleGetter get_bundles,
                                 SuccessorGetter get_successors,
-                                InhibitorGetter get_inhibitors)
+                                InhibitorGetter get_inhibited_by)
 {
     return [get_bundles = std::move(get_bundles),
             get_successors = std::move(get_successors),
-            get_inhibitors = std::move(get_inhibitors)](const EventSet &events)
+            get_inhibited_by = std::move(get_inhibited_by)](const EventSet &events)
     {
         return BundleDFSTracker<EventSet, BundleGetter, SuccessorGetter, InhibitorGetter>(
-            events, get_bundles, get_successors, get_inhibitors);
+            events, get_bundles, get_successors, get_inhibited_by);
     };
 }

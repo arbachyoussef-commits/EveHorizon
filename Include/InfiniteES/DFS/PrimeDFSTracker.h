@@ -15,6 +15,9 @@ template <
     typename PredGetter,
     typename SuccGetter,
     typename ConflictGetter>
+        requires EventRangeGetter<PredGetter, std::ranges::range_value_t<EventSet>> &&
+             EventRangeGetter<SuccGetter, std::ranges::range_value_t<EventSet>> &&
+             EventRangeGetter<ConflictGetter, std::ranges::range_value_t<EventSet>>
 class PrimeDFSTracker
 {
 public:

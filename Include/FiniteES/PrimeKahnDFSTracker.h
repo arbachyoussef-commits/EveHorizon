@@ -27,6 +27,11 @@ class PrimeKahnDFSTracker
 
         // Forward links are still pre-calculated to maintain the O(1) push pattern
         std::vector<Event> successors;
+
+        bool is_enabled() const
+        {
+            return !fired && in_degree == 0 && conflict_count == 0;
+        }
     };
 
     std::unordered_map<Event, NodeState> registry;
@@ -50,7 +55,7 @@ public:
             for (const auto &pred : get_predecessors(n))
             {
                 registry[pred].successors.push_back(n); // Build forward link
-                registry[n].in_degree++;                // Set up Kahn counter
+                ++registry[n].in_degree;                // Set up Kahn counter
             }
         }
     }
@@ -59,12 +64,7 @@ public:
     bool is_enabled(const Event &e) const
     {
         auto it = registry.find(e);
-        if (it == registry.end())
-        {
-            return false;
-        }
-        const auto &state = it->second;
-        return !state.fired && state.in_degree == 0 && state.conflict_count == 0;
+        return it != registry.end() && it->second.is_enabled();
     }
 
     // Incremental Kahn Step: Dynamically loops through functor conflicts
@@ -75,7 +75,7 @@ public:
 
         for (const auto &succ : state.successors)
         {
-            registry[succ].in_degree--;
+            --registry[succ].in_degree;
         }
 
         // On-the-fly conflict iteration
@@ -83,7 +83,7 @@ public:
         {
             if (registry.contains(conf))
             {
-                registry[conf].conflict_count++;
+                ++registry[conf].conflict_count;
             }
         }
     }
@@ -97,13 +97,13 @@ public:
         {
             if (registry.contains(conf))
             {
-                registry[conf].conflict_count--;
+                --registry[conf].conflict_count;
             }
         }
 
         for (const auto &succ : state.successors)
         {
-            registry[succ].in_degree++;
+            ++registry[succ].in_degree;
         }
         state.fired = false;
     }

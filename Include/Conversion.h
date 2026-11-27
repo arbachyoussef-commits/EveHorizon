@@ -106,6 +106,61 @@ auto wrapBundleAsStable(BundleGetter get_bundles_func)
     return BundleAsStableCausalityAdaptor<Node, BundleGetter>{std::move(get_bundles_func)};
 }
 
+/** Converts Stable causality (OR-of-ANDs) to bundle causality (AND-of-ORs).
+ *
+ * This is a causality-only conversion. The resulting enabling bundles describe
+ * dual-ES causality when paired with the appropriate conflict relation. This
+ * adaptor does not inspect or convert conflicts, which distinguish an ordinary
+ * Bundle ES from a dual ES; therefore it does not by itself convert a Stable
+ * ES into an ordinary Bundle ES.
+ *
+ * The conversion distributes the stable alternatives into conjunctive bundle
+ * conditions. An empty stable history means the event is enabled without
+ * conditions and produces no bundles. No stable histories means the event has
+ * no enabling alternative and produces one empty bundle, which cannot be
+ * satisfied.
+ */
+template <typename Node, typename StableHistoriesGetter>
+struct StableAsBundleCausalityAdaptor
+{
+    StableHistoriesGetter get_histories;
+
+    auto operator()(const Node &event) const -> std::vector<std::vector<Node>>
+    {
+        auto histories = get_histories(event);
+        if (std::ranges::empty(histories))
+            return {std::vector<Node>{}}; // No alternative history: never enabled.
+
+        for (const auto &history : histories)
+            if (std::ranges::empty(history))
+                return {}; // An empty history enables the event unconditionally.
+
+        // Distribute OR-of-ANDs into AND-of-ORs. Each choice of one event from
+        // every stable history forms one bundle condition.
+        std::vector<std::vector<Node>> bundles{{}};
+        for (const auto &history : histories)
+        {
+            std::vector<std::vector<Node>> next;
+            for (const auto &partial_bundle : bundles)
+                for (const auto &choice : history)
+                {
+                    auto bundle = partial_bundle;
+                    bundle.push_back(choice);
+                    next.push_back(std::move(bundle));
+                }
+            bundles = std::move(next);
+        }
+        return bundles;
+    }
+};
+
+template <typename Node, typename StableHistoriesGetter>
+    requires NestedEventRangeGetter<StableHistoriesGetter, Node>
+auto wrapStableAsBundle(StableHistoriesGetter get_histories)
+{
+    return StableAsBundleCausalityAdaptor<Node, StableHistoriesGetter>{std::move(get_histories)};
+}
+
 /**
  * Converts Bundle causality (AND-of-ORs) to Flow causality by listing every
  * event appearing in an enabling bundle as a flow predecessor. The conflict

@@ -36,6 +36,11 @@ class FlowKahnDFSTracker
         // Keep track of succesors and how many enablers of that successor are in conflict with me
         std::vector<SuccessorInfo> successors;
         bool fired = false;
+
+        bool is_enabled() const
+        {
+            return !fired && conflict_count == 0 && unsatisfied_preds == 0;
+        }
     };
 
     std::unordered_map<Node, NodeState> registry;
@@ -113,7 +118,7 @@ public:
     bool is_enabled(const Node &n) const
     {
         auto itr = registry.find(n);
-        return itr != registry.end() && !itr->second.fired && itr->second.conflict_count == 0 && itr->second.unsatisfied_preds == 0;
+        return itr != registry.end() && itr->second.is_enabled();
     }
 
     void push(const Node &n)
@@ -124,7 +129,7 @@ public:
         // 1. Notify conflicts: Firing 'n' disables everything it conflicts with
         for (const auto &conf_node : get_conflicts(n))
         {
-            registry[conf_node].conflict_count++;
+            ++registry[conf_node].conflict_count;
             // Logic for FES: if a node becomes newly conflicted, it might "satisfy"
             // the flow requirement for its own successors (the "blocked" rule).
             update_conf_pred_for_push(n, conf_node);
@@ -133,7 +138,7 @@ public:
         // 2. Notify successors: Firing 'n' satisfies its own flow-successors
         for (const auto &succInfo : state.successors)
         {
-            registry[succInfo.successor].unsatisfied_preds--;
+            --registry[succInfo.successor].unsatisfied_preds;
         }
     }
 
@@ -144,13 +149,13 @@ public:
         // 1. Revert successors
         for (const auto &succInfo : state.successors)
         {
-            registry[succInfo.successor].unsatisfied_preds++;
+            ++registry[succInfo.successor].unsatisfied_preds;
         }
 
         // 2. Revert conflicts
         for (const auto &conf_node : get_conflicts(n))
         {
-            registry[conf_node].conflict_count--;
+            --registry[conf_node].conflict_count;
             update_conf_pred_for_pop(n, conf_node);
         }
 

@@ -144,8 +144,7 @@ public:
             if (state.fired || state.conflict_count != 0)
                 continue;
 
-            std::size_t set_index = 0;
-            for (const auto &enabling_set : get_enablers_(successor))
+            for (std::size_t set_index = 0; const auto &enabling_set : get_enablers_(successor))
             {
                 if (std::ranges::find(enabling_set, fired_event) != std::ranges::end(enabling_set) &&
                     state.missing_per_enabling_set[set_index] != 0)

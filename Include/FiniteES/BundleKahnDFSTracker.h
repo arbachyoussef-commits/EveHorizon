@@ -33,7 +33,12 @@ class BundleKahnDFSTracker
         std::size_t required_bundles = 0;
         std::size_t inhibitor_count = 0; // For Extended: used for inhibitors. For Bundle ESs, it is the conflicts
         bool fired = false;
-        std::vector<std::size_t> bundles_i_belong_to; // indexes to all_bundles
+        std::vector<std::size_t> bundles_i_belong_to; // indexes to the bundles this event belongs to in "all_bundles"
+
+        bool is_enabled() const
+        {
+            return !fired && inhibitor_count == 0 && satisfied_bundles == required_bundles;
+        }
     };
 
     std::unordered_map<Event, NodeState> registry;
@@ -56,7 +61,7 @@ public:
     {
         for (const auto &e : events)
         {
-            auto bundles = get_bundles(e);
+            const auto& bundles = get_bundles(e);
             registry[e].required_bundles = bundles.size();
             for (auto &b_set : bundles)
             {
@@ -70,12 +75,7 @@ public:
     bool is_enabled(const Event &e) const
     {
         auto it = registry.find(e);
-        if (it == registry.end())
-        {
-            return false;
-        }
-        const auto &s = it->second;
-        return !s.fired && s.inhibitor_count == 0 && s.satisfied_bundles == s.required_bundles;
+        return it != registry.end() && it->second.is_enabled();
     }
 
     void push(const Event &e)
@@ -89,19 +89,19 @@ public:
                 registry[b.target].satisfied_bundles++;
         }
         for (const auto &inh : inhibited_by(e))
-            registry[inh].inhibitor_count++;
+            ++registry[inh].inhibitor_count;
     }
 
     void pop(const Event &e)
     {
         auto &s = registry[e];
         for (const auto &inh : inhibited_by(e))
-            registry[inh].inhibitor_count--;
+            --registry[inh].inhibitor_count;
         for (std::size_t idx : s.bundles_i_belong_to)
         {
             auto &b = all_bundles[idx];
             if (--b.fired_count == 0)
-                registry[b.target].satisfied_bundles--;
+                --registry[b.target].satisfied_bundles;
         }
         s.fired = false;
     }

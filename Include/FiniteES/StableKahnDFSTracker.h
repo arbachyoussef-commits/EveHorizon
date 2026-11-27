@@ -35,6 +35,11 @@ class StableKahnDFSTracker
         std::size_t conflict_count = 0;
         bool fired = false;
         std::vector<std::size_t> sets_i_belong_to;
+
+        bool is_enabled() const
+        {
+            return !fired && conflict_count == 0 && satisfied_sets > 0;
+        }
     };
 
     std::unordered_map<Event, NodeState> registry;
@@ -46,11 +51,11 @@ public:
     {
         for (const auto &e : events)
         {
-            for (auto &set : get_enablers(e))
+            for (const auto &set : get_enablers(e))
             {
                 auto &s = all_sets.emplace_back(e, set.size(), set.size());
                 if (s.initial_count == 0)
-                    registry[e].satisfied_sets++;
+                    ++registry[e].satisfied_sets;
                 else
                     for (const auto &dep : set)
                         registry[dep].sets_i_belong_to.push_back(all_sets.size() - 1);
@@ -61,12 +66,7 @@ public:
     bool is_enabled(const Event &e) const
     {
         auto it = registry.find(e);
-        if (it == registry.end())
-        {
-            return false;
-        }
-        const auto &s = it->second;
-        return !s.fired && s.conflict_count == 0 && s.satisfied_sets > 0;
+        return it != registry.end() && it->second.is_enabled();
     }
 
     void push(const Event &e)
@@ -77,23 +77,23 @@ public:
         {
             auto &set = all_sets[set_idx];
             if (--set.remaining == 0)
-                registry[set.target].satisfied_sets++;
+                ++registry[set.target].satisfied_sets;
         }
         for (const auto &c : get_conflicts(e))
-            registry[c].conflict_count++;
+            ++registry[c].conflict_count;
     }
 
     void pop(const Event &e)
     {
         auto &s = registry[e];
         for (const auto &c : get_conflicts(e))
-            registry[c].conflict_count--;
+            --registry[c].conflict_count;
         for (const auto &set_idx : s.sets_i_belong_to)
         {
             auto &set = all_sets[set_idx];
             if (set.remaining == 0)
-                registry[set.target].satisfied_sets--;
-            set.remaining++;
+                --registry[set.target].satisfied_sets;
+            ++set.remaining;
         }
         s.fired = false;
     }

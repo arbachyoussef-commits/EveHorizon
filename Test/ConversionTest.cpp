@@ -318,6 +318,44 @@ TEST_F(WrapBundleAsStableTest, LargeCartesianProduct) {
     }
 }
 
+TEST(StableAsBundleCausalityTest, ConvertsConjunctiveHistoryToSingletonBundles)
+{
+    auto histories = [](const Node &)
+    {
+        return std::vector<std::vector<Node>>{{Node{1}, Node{2}}};
+    };
+    auto bundles = wrapStableAsBundle<Node>(histories);
+
+    EXPECT_EQ(bundles(Node{10}), (std::vector<std::vector<Node>>{{Node{1}}, {Node{2}}}));
+}
+
+TEST(StableAsBundleCausalityTest, DistributesAlternativeHistoriesIntoBundles)
+{
+    auto histories = [](const Node &)
+    {
+        return std::vector<std::vector<Node>>{{Node{1}, Node{2}}, {Node{3}}};
+    };
+    auto bundles = wrapStableAsBundle<Node>(histories);
+
+    EXPECT_EQ(bundles(Node{10}), (std::vector<std::vector<Node>>{{Node{1}, Node{3}}, {Node{2}, Node{3}}}));
+}
+
+TEST(StableAsBundleCausalityTest, EmptyHistoryMakesEventUnconditionallyEnabled)
+{
+    auto histories = [](const Node &) { return std::vector<std::vector<Node>>{{Node{1}}, {}}; };
+    auto bundles = wrapStableAsBundle<Node>(histories);
+
+    EXPECT_TRUE(bundles(Node{10}).empty());
+}
+
+TEST(StableAsBundleCausalityTest, NoHistoriesProduceAnUnsatisfiableBundle)
+{
+    auto histories = [](const Node &) { return std::vector<std::vector<Node>>{}; };
+    auto bundles = wrapStableAsBundle<Node>(histories);
+
+    EXPECT_EQ(bundles(Node{10}), (std::vector<std::vector<Node>>{{}}));
+}
+
 // Integration tests
 class ConversionIntegrationTest : public ::testing::Test {
 protected:
