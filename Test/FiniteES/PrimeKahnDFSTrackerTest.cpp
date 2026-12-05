@@ -125,3 +125,57 @@ TEST(PrimeKahnTraceExplorerTest, ComplexCausalityAndConflictProducesExpectedTrac
     ASSERT_THAT(traces, UnorderedElementsAreArray(expected));
     ASSERT_THAT(maximalTraces, UnorderedElementsAreArray(expectedMaximal));
 }
+
+TEST(PrimeKahnTraceExplorerTest, ComplexCausalityAndConflictProducesExpectedPosets)
+{
+    std::vector<std::string> events = {"e1", "e2", "e3", "e4"};
+
+    auto pred = [](const std::string &n) -> std::vector<std::string>
+    {
+        if (n == "e3")
+            return {"e1", "e2"};
+        return {};
+    };
+
+    auto conflicts = [](const std::string &n) -> std::vector<std::string>
+    {
+        if (n == "e4")
+            return {"e3"};
+        if (n == "e3")
+            return {"e4"};
+        return {};
+    };
+
+    auto trackerFactory = getPrimeKahnDFSTrackerFactory<true>(pred, conflicts);
+    auto engine = getDFSTraceGenFactory<true>(trackerFactory)(events);
+    auto generator = engine();
+
+    std::vector<Poset<std::string>> posets;
+    while (generator.next())
+    {
+        auto result = generator.move_value();
+        posets.push_back(result);
+    }
+
+    auto expected = std::vector<Poset<std::string>>{
+        Poset<std::string>{},
+        Poset<std::string>{{"e1"},{}},
+        Poset<std::string>{{"e2"},{}},
+        Poset<std::string>{{"e4"},{}},
+        Poset<std::string>{{"e2", "e4"},{}},
+        Poset<std::string>{{"e2", "e4"},{}},   //trace "e4", "e2"
+        Poset<std::string>{{"e1", "e4"},{}},
+        Poset<std::string>{{"e1", "e4"},{}},   //trace "e4", "e1"
+        Poset<std::string>{{"e1", "e2"},{}},
+        Poset<std::string>{{"e1", "e2"},{}},   //trace "e2", "e1"
+        Poset<std::string>{{"e1", "e2", "e3"}, {{"e1", "e3"}, {"e2", "e3"}}},
+        Poset<std::string>{{"e1", "e2", "e3"}, {{"e1", "e3"}, {"e2", "e3"}}}, //trace "e2", "e1", "e3"
+        Poset<std::string>{{"e1", "e2", "e4"},{}},
+        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e1", "e4", "e2"
+        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e2", "e1", "e4"
+        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e2", "e4", "e1"
+        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e4", "e1", "e2"
+        Poset<std::string>{{"e1", "e2", "e4"},{}}};    //trace "e4", "e2", "e1"
+
+    ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected) << "\nActual: " << posetsToString(posets);
+}

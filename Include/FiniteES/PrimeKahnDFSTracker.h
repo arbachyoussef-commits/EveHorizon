@@ -12,8 +12,9 @@
  * The tracker can be used to explore traces of a sub-set of events (say a configuration), or the whole set of events, as it dynamically queries the predecessors and conflicts for the relevant events.
  * When the conflict relation passed is asymmetric conflict, the tracker can be used for Asymmetric ESs as well, where events can disable others.
  */
-template <std::ranges::input_range EventSet, typename ConflictGetter>
-    requires EventRangeGetter<ConflictGetter, std::ranges::range_value_t<EventSet>>
+template <std::ranges::input_range EventSet, typename ConflictGetter, class PredecessorGetter, bool TrackPredecessors = false>
+    requires EventRangeGetter<ConflictGetter, std::ranges::range_value_t<EventSet>> &&
+    EventRangeGetter<PredecessorGetter, std::ranges::range_value_t<EventSet>>
 class PrimeKahnDFSTracker
 {
 
@@ -36,6 +37,7 @@ class PrimeKahnDFSTracker
 
     std::unordered_map<Event, NodeState> registry;
     ConflictGetter get_conflicts;
+    PredecessorGetter get_predecessors;
 
 public:
     /**
@@ -45,8 +47,8 @@ public:
      */
     PrimeKahnDFSTracker(
         const EventSet &scope,
-        auto &&get_predecessors,
-        ConflictGetter get_conf_func) : get_conflicts(get_conf_func)
+        PredecessorGetter get_predecessors,
+        ConflictGetter get_conf_func) : get_conflicts(get_conf_func), get_predecessors(get_predecessors)
     {
         // Invert the backward causality to build forward link successions
         for (const auto &n : scope)
@@ -107,13 +109,18 @@ public:
         }
         state.fired = false;
     }
+
+    auto poset_predecessors(const Event &e) const
+    {
+        return get_predecessors(e);
+    }
 };
 
-template <class PredecessorGetter, class ConflictGetter>
+template <bool TrackPredecessors = false, class PredecessorGetter, class ConflictGetter>
 auto getPrimeKahnDFSTrackerFactory(PredecessorGetter get_preds, ConflictGetter get_confs)
 {
-    return [get_preds, get_confs](const auto &events)
+    return [get_preds, get_confs](auto &&events)
     {
-        return PrimeKahnDFSTracker(events, get_preds, get_confs); // Do not move, as this might be multiple times for the same factory with different node sets.
+        return PrimeKahnDFSTracker<decltype(events), ConflictGetter, PredecessorGetter, TrackPredecessors>(std::forward<decltype(events)>(events), get_preds, get_confs); // Do not move, as this might be multiple times for the same factory with different node sets.
     };
 }

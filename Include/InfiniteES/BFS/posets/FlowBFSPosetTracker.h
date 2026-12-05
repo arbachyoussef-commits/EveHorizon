@@ -3,7 +3,7 @@
 #include <utility>
 
 #include "InfiniteES/BFS/FlowBFSTracker.h"
-#include "InfiniteES/Util.h"
+#include "Util.h"
 
 /** Flow BFS tracker that attaches the fired event's causal predecessors for poset output. */
 template <typename Event, class PredecessorGetter, class SuccessorGetter, class ConflictsGetter>

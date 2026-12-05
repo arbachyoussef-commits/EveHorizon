@@ -83,29 +83,83 @@ using TraceGenerator = Generator<std::vector<Node>>;
 
 template <class Event>
 struct Poset{
-    std::vector<Event> events;
-    std::vector<std::pair<Event, Event>> order;  // Represents the partial order as a set of pairs (a, b) where a < b
-    
+    using EventType = Event;
+    using EventSetT = std::vector<Event>; // Represents the set of events in the poset
+    using OrderRelationT = std::vector<std::pair<Event, Event>>; // Represents the partial order as a set of pairs (a, b) where a < b
+
+private:
+    EventSetT events_;
+    OrderRelationT order_;  // Represents the partial order as a set of pairs (a, b) where a < b
+
+public:
+
+    const EventSetT &events() const & { return events_; }
+    const OrderRelationT &order() const & { return order_; }
+
+    EventSetT &&events() &&{ return std::move(events_); }
+    OrderRelationT &&order() && { return std::move(order_); }
+
     void sortAndProjectOrderOnEvents() {
-        std::sort(events.begin(), events.end());
+        std::sort(events_.begin(), events_.end());
         
         //Remove any pairs that reference events not in the event set
-        auto end = std::remove_if(order.begin(), order.end(), [&](const std::pair<Event, Event>& p) {
-            return !std::ranges::binary_search(events, p.first) || !std::ranges::binary_search(events, p.second);
+        auto end = std::remove_if(order_.begin(), order_.end(), [&](const std::pair<Event, Event>& p) {
+            return !std::ranges::binary_search(events_, p.first) || !std::ranges::binary_search(events_, p.second);
         });
-        order.erase(end, order.end());
 
         //Sort the relation to insure a consistent order for comparison and testing
-        std::sort(order.begin(), order.end());
+        std::sort(order_.begin(), end);
+        
+        //Remove duplicated pairs in the order relation after sorting
+        end = std::unique(order_.begin(), end);
+
+        order_.erase(end, order_.end());
     }
 
+    Poset(EventSetT events = {}, OrderRelationT order = {}) : events_(std::move(events)), order_(std::move(order)) {
+        sortAndProjectOrderOnEvents();
+    }
+
+    Poset(const Poset &other)  = default;
+    Poset(Poset &&other) noexcept = default;
+    Poset &operator=(const Poset &other) = default;
+    Poset &operator=(Poset &&other) noexcept = default;
+
     void clear() {
-        events.clear();
-        order.clear();
+        events_.clear();
+        order_.clear();
     }
 
     bool operator==(const Poset<Event>& other) const = default;
+    
+    std::string toString() const
+    {
+        std::string result = "{";
+        for (const auto &event : events_)
+        {
+            result += event + ",";
+        }
+        result += "}, ";
+
+        for(const auto &rel : order_)
+        {
+            result += rel.first + "->" + rel.second + ",";
+        }
+        
+        return result;
+    }
+
 };
+
+std::string posetsToString(const auto &posets)
+{
+    std::string result;
+    for (const auto &poset : posets)
+    {
+        result += poset.toString() + "\n";
+    }
+    return result;
+}
 
 namespace generator_detail
 {
@@ -132,9 +186,9 @@ std::size_t hash_result(const std::vector<Value, Allocator> &values)
 template <typename Event>
 std::size_t hash_result(const Poset<Event> &poset)
 {
-    std::size_t seed = hash_result(poset.events);
-    combine_hash(seed, poset.order.size());
-    for (const auto &[predecessor, event] : poset.order)
+    std::size_t seed = hash_result(poset.events());
+    combine_hash(seed, poset.order().size());
+    for (const auto &[predecessor, event] : poset.order())
     {
         combine_hash(seed, std::hash<Event>{}(predecessor));
         combine_hash(seed, std::hash<Event>{}(event));

@@ -1,7 +1,7 @@
 #include <utility>
 
 #include "InfiniteES/BFS/PrimeBFSTracker.h"
-#include "InfiniteES/Util.h"
+#include "Util.h"
 
 /**
  * We can make use of one of the trackers for event structures like bundle and stable ESs that are more expressive.

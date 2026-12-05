@@ -5,7 +5,7 @@
 #include <set>
 #include <map>
 #include <tuple> // For std::pair in dfs_stack
-#include "ConfigurationChecker.h"
+#include "FiniteES/ConfigurationChecker.h"
 #include "FiniteES/PrimeKahnDFSTracker.h"
 #include "FiniteES/StableKahnDFSTracker.h"
 #include "FiniteES/BundleKahnDFSTracker.h"

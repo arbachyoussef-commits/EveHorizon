@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cassert>
 #include "FiniteES/BundleKahnDFSTracker.h"
-#include "TraceChecker.h"
+#include "FiniteES/TraceChecker.h"
 
 TEST(BundleTraceExplorerTest, ProducesExpectedBundleTraces)
 {

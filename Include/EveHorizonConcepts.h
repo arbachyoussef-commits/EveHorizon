@@ -6,12 +6,13 @@
 #include <set>
 
 /**
- * C++20 Concept defining the mandatory interface for a Kahn-style tracker used for the trace generator.
+ * A concept for Kahn's DFS tracker stating what methods and types must be present for a tracker to be used in the DFS exploration framework.
  */
 template <typename Tracker, typename Event>
 concept DFSTracker = requires(Tracker t, const Tracker ct, const Event &e) {
     // 1. Enforce push and pop state-mutation capabilities
     { t.push(e) } -> std::same_as<void>;
+
     { t.pop(e) } -> std::same_as<void>;
 
     // 2. Enforce the presence of a stateless enablement check
@@ -19,13 +20,33 @@ concept DFSTracker = requires(Tracker t, const Tracker ct, const Event &e) {
 };
 
 /**
- * C++20 Concept defining the mandatory interface for a Kahn-style tracker factory.
+ * A concept for Kahn's DFS Poset tracker stating that it must be a tracker first, and additionally provide a method to retrieve the poset predecessors of an event.
+ */
+template <typename Tracker, typename Event>
+concept DFSPosetTracker = DFSTracker<Tracker, Event> && requires(const Tracker ct, const Event &e) {
+
+    { ct.poset_predecessors(e) } -> std::ranges::range;
+
+    requires std::same_as<std::ranges::range_value_t<decltype(ct.poset_predecessors(e))>, Event>;
+};
+
+/**
+ * A concept stating that calling the factory on the event range needs to produce a valid DFSTracker.
  *
  * @tparam Factory The callable factory type.
  * @tparam EventRange A valid forward range containing your events/nodes.
  */
 template <typename Factory, typename EventRange>
 concept DFSTrackerFactory = DFSTracker<std::invoke_result_t<Factory, EventRange>, std::ranges::range_value_t<EventRange>>;
+
+/**
+ * A concept stating that calling the factory on the event range needs to produce a valid DFSTracker.
+ *
+ * @tparam Factory The callable factory type.
+ * @tparam EventRange A valid forward range containing your events/nodes.
+ */
+template <typename Factory, typename EventRange>
+concept DFSPosetTrackerFactory = DFSPosetTracker<std::invoke_result_t<Factory, EventRange>, std::ranges::range_value_t<EventRange>>;
 
 /**
  * A trace limiter is called with the current trace and returns a boolean-like
@@ -149,7 +170,7 @@ concept BFSStatelessTracker = requires(const Tracker t, const Node &n, const std
 };
 
 /**
- * C++20 Concept defining a Hybrid Kahn-BFS Tracker.
+ * A Concept defining a Hybrid Kahn-BFS Tracker.
  * Enforces the incremental local-state mutations and branch copy-constructibility.
  *
  * @tparam Tracker The concrete tracker implementation type.
@@ -188,7 +209,7 @@ concept BFSTracker =
     }; 
 
 /**
- * C++20 Concept defining a Hybrid Kahn-BFS Tracker.
+ * A Concept defining a Hybrid Kahn-BFS Tracker.
  * Enforces the incremental local-state mutations and branch copy-constructibility.
  *
  * @tparam Tracker The concrete tracker implementation type.

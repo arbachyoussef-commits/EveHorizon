@@ -113,3 +113,49 @@ TEST(FlowTraceExplorerTest, ProducesExpectedFlowTraces)
 
     ASSERT_THAT(maximalTraces, UnorderedElementsAreArray(expectedMaximal));
 }
+
+TEST(FlowTraceExplorerTest, ProducesExpectedFlowPosets)
+{
+    auto events = std::vector<std::string>{"A", "B", "C", "E"};
+    auto get_flow_preds = [](const std::string &n) -> std::vector<std::string>
+    {
+        if (n == "E")
+            return {"A", "B", "C"};
+        return {};
+    };
+    auto get_conflicts = [](const std::string &n) -> std::vector<std::string>
+    {
+        if (n == "A")
+            return {"B"};
+        if (n == "B")
+            return {"A", "C"};
+        if (n == "C")
+            return {"B"};
+        return {};
+    };
+
+    auto trackerFactory = getFlowKahnDFSTrackerFactory(get_flow_preds, get_conflicts);
+    auto engine = getDFSTraceGenFactory<true>(trackerFactory)(events);
+    auto generator = engine();
+
+    std::vector<Poset<std::string>> posets;
+    while (generator.next())
+    {
+        auto result = generator.move_value();
+        posets.push_back(result);
+    }
+
+    auto expected = std::vector<Poset<std::string>>{
+        {},
+        {{"A"},{}},
+        {{"C"},{}},
+        {{"B"},{}},
+        {{"A", "C"},{}},
+        {{"A", "C"},{}},    //trace "C", "A"
+        {{"B", "E"},{{"B", "E"}}},
+        {{"A", "C", "E"},{{"A", "E"},{"C", "E"}}},
+        {{"A", "C", "E"},{{"A", "E"},{"C", "E"}}}   //trace "C", "A", "E"
+    };
+    ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected) << "\nActual: " << posetsToString(posets);
+
+}

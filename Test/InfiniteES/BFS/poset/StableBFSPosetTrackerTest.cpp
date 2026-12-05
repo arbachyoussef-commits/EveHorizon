@@ -14,32 +14,6 @@ namespace
     { return {}; };
     auto no_conflicts = [](const std::string &) -> std::vector<std::string>
     { return {}; };
-
-    std::string posetToString(const Poset<std::string> &poset)
-    {
-        std::string result = "{";
-        for (const auto &event : poset.events)
-        {
-            result += event + ",";
-        }
-        result += "}, ";
-
-        for(const auto &rel : poset.order)
-        {
-            result += rel.first + "->" + rel.second + ",";
-        }
-        
-        return result;
-    }
-    std::string posetsToString(const std::vector<Poset<std::string>> &posets)
-    {
-        std::string result;
-        for (const auto &poset : posets)
-        {
-            result += posetToString(poset) + "\n";
-        }
-        return result;
-    }
 }
 
 
@@ -227,5 +201,5 @@ TEST(StableBFSPosetTrackerTest, GeneratesPosetsWithStableAlternativeHistories)
         {{"a", "c", "d"}, {{"c", "d"}}} //c,d,a trace
     };
     ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected) << "\nActual: " << posetsToString(posets);
-    EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform([](const Poset<std::string> &p) { return p.events; })));
+    EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform([](const Poset<std::string> &p) { return p.events(); })));
 }

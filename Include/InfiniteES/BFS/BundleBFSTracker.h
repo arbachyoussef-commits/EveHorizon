@@ -23,21 +23,36 @@ struct PredecessorHistory<Event, true>
 template <bool TrackBundleSatisfaction>
 struct BundleSatisfactionHistory
 {
+    std::size_t required_bundles = 0;
+
     BundleSatisfactionHistory() = default;
-    explicit BundleSatisfactionHistory(std::size_t) {}
-    bool is_satisfied(std::size_t) const { return false; }
-    void mark_satisfied(std::size_t) {}
+    explicit BundleSatisfactionHistory(std::size_t count) : required_bundles(count) {}
+    bool mark_satisfied(std::size_t)
+    {
+        --required_bundles;
+        return true;
+    }
+    bool all_satisfied() const { return required_bundles == 0; }
 };
 
 template <>
 struct BundleSatisfactionHistory<true>
 {
+    std::size_t required_bundles = 0;
     std::vector<bool> satisfied_bundles;
 
     BundleSatisfactionHistory() = default;
-    explicit BundleSatisfactionHistory(std::size_t count) : satisfied_bundles(count, false) {}
-    bool is_satisfied(std::size_t index) const { return satisfied_bundles[index]; }
-    void mark_satisfied(std::size_t index) { satisfied_bundles[index] = true; }
+    explicit BundleSatisfactionHistory(std::size_t count)
+        : required_bundles(count), satisfied_bundles(count, false) {}
+    bool mark_satisfied(std::size_t index)
+    {
+        if (satisfied_bundles[index])
+            return false;
+        satisfied_bundles[index] = true;
+        --required_bundles;
+        return true;
+    }
+    bool all_satisfied() const { return required_bundles == 0; }
 };
 }
 
@@ -83,16 +98,13 @@ public:
     struct PendingState : bundle_bfs_detail::PredecessorHistory<Node, TrackPredecessors>,
                           bundle_bfs_detail::BundleSatisfactionHistory<CountBundleOnce>
     {
-        std::size_t required_bundles = 0; // Will hold the number of bundles enabling this event initially, and will be decremented as we fire events that satisfy those bundles. Once it hits 0, this event is enabled.
-
     private:
         bool inhibited_ = false;
 
     public:
         PendingState() = default;
         explicit PendingState(std::size_t requiredBundles)
-            : bundle_bfs_detail::BundleSatisfactionHistory<CountBundleOnce>(requiredBundles),
-              required_bundles(requiredBundles) {}
+            : bundle_bfs_detail::BundleSatisfactionHistory<CountBundleOnce>(requiredBundles) {}
 
         void set_inhibited()
         {
@@ -105,7 +117,7 @@ public:
 
         bool is_enabled() const
         {
-            return !get_inhibited() && required_bundles == 0;
+            return !get_inhibited() && this->all_satisfied();
         }
     };
 
@@ -176,26 +188,16 @@ public:
                 continue; // No need to update enabling sets for inhibited events, they cannot be enabled anyway. Besides, the counter might not have the right value.
 
             // Once enabled, further members of an already satisfied bundle
-            // must not decrement required_bundles again or re-enqueue succ.
+            // must not update its satisfaction state or re-enqueue succ.
             if (state.is_enabled())
                 continue;
 
             bool satisfied_a_bundle = false;
+            //Get the bundles of the successor and see which ones contain the fired node. Mark those bundles as satisfied.
             for (std::size_t bundle_index = 0; const auto &b : get_bundles(succ))
             {
-                if constexpr (CountBundleOnce)
-                    if (state.is_satisfied(bundle_index))
-                    {
-                        ++bundle_index;
-                        continue;
-                    }
                 if (std::ranges::find(b, firedNode) != std::end(b))
-                {
-                    if constexpr (CountBundleOnce)
-                        state.mark_satisfied(bundle_index);
-                    --state.required_bundles;
-                    satisfied_a_bundle = true;
-                }
+                    satisfied_a_bundle = state.mark_satisfied(bundle_index) || satisfied_a_bundle;
                 ++bundle_index;
             }
 

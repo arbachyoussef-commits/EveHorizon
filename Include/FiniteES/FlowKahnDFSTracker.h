@@ -46,6 +46,7 @@ class FlowKahnDFSTracker
     std::unordered_map<Node, NodeState> registry;
     std::vector<std::reference_wrapper<SuccessorInfo>> common_successors; // Helper to be re-used in each push/pop call
     ConflictGetter get_conflicts;
+    PredecessorGetter get_predecessors;
 
 private:
     /**
@@ -92,7 +93,7 @@ private:
     }
 
 public:
-    FlowKahnDFSTracker(const NodeSet &nodes, PredecessorGetter get_preds, ConflictGetter get_confs) : get_conflicts(get_confs)
+    FlowKahnDFSTracker(const NodeSet &nodes, PredecessorGetter get_preds, ConflictGetter get_confs) : get_conflicts(get_confs), get_predecessors(get_preds)
     {
         for (const auto &n : nodes)
         {
@@ -160,6 +161,11 @@ public:
         }
 
         state.fired = false;
+    }
+    
+    auto poset_predecessors(const Node &e) const
+    {
+        return get_predecessors(e);
     }
 };
 

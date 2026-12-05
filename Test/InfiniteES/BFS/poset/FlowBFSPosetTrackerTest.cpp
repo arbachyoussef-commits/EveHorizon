@@ -85,5 +85,5 @@ TEST(FlowBFSPosetTrackerTest, ProjectsUnfiredCausalPredecessorsFromPosets)
 
     ASSERT_THAT(posets, UnorderedElementsAreArray(expected));
     EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform(
-                                                    [](const Poset<std::string> &poset) { return poset.events; })));
+                                                    [](const Poset<std::string> &poset) { return poset.events(); })));
 }

@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "EveHorizonConcepts.h"
-#include "InfiniteES/Util.h"
+#include "Util.h"
 
 namespace bfs_generator_detail
 {
@@ -46,13 +46,15 @@ struct PathNode : PathMetadata<Event, TrackPredecessors>
         requires(TrackPredecessors)
     {
         poset.clear();
+        auto events = std::move(poset).events();
+        auto order = std::move(poset).order();
         for (const PathNode *current = this; current != nullptr; current = current->parent.get())
         {
-            poset.events.push_back(current->event);
+            events.push_back(current->event);
             for (const auto &predecessor : current->predecessors)
-                poset.order.push_back({predecessor, current->event});
+                order.push_back({predecessor, current->event});
         }
-        poset.sortAndProjectOrderOnEvents();
+        poset = Poset<Event>(std::move(events), std::move(order));
     }
 };
 

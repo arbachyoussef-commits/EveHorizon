@@ -4,6 +4,7 @@
 #include <coroutine>
 #include <vector>
 #include "EveHorizonConcepts.h"
+#include "Util.h"
 
 template <typename Node>
 struct TraceResult
@@ -18,13 +19,13 @@ struct TraceResult
  * The impementation using co-routines & generators allow the caller to decide what to do with each trace (e.g., check if it's a configuration, print it, etc.) without having to generate all traces at once.
  */
 template <typename T>
-struct TraceGenerator
+struct TraceGeneratorByValue
 {
 
     struct promise_type
     {
         T current_value;
-        auto get_return_object() { return TraceGenerator{handle_type::from_promise(*this)}; }
+        auto get_return_object() { return TraceGeneratorByValue{handle_type::from_promise(*this)}; }
         auto initial_suspend() { return std::suspend_always{}; }
         auto final_suspend() noexcept { return std::suspend_always{}; }
         void unhandled_exception() { std::terminate(); }
@@ -40,8 +41,8 @@ struct TraceGenerator
 
     handle_type h;
 
-    TraceGenerator(handle_type h) : h(h) {}
-    ~TraceGenerator()
+    TraceGeneratorByValue(handle_type h) : h(h) {}
+    ~TraceGeneratorByValue()
     {
         if (h)
             h.destroy();
@@ -68,12 +69,13 @@ struct TraceGenerator
  * The generator is designed to be memory efficient, as it does not store all traces in memory at once, but rather generates them on-the-fly as the caller iterates through them. This is particularly beneficial for larger event structures where the number of traces can grow exponentially.
  * The maximality check is integrated into the generator, allowing the caller to easily distinguish between maximal traces (which are prefixes of no other traces). This is useful for various applications, such as configuration checking and deadlock-freeness.
  */
-template <std::ranges::forward_range EventSet, class TrackerFactory>
+template <std::ranges::forward_range EventSet, class TrackerFactory, bool GeneratePredecessors = false>
     requires DFSTrackerFactory<TrackerFactory, EventSet>
 struct DFSTraceGenEngine
 {
     using Event = std::ranges::range_value_t<EventSet>;
     using TrackerType = std::invoke_result_t<TrackerFactory, EventSet>;
+    using YieldType = std::conditional_t<GeneratePredecessors, Poset<Event>, TraceResult<Event>>;
 
     EventSet events;
     TrackerType tracker;
@@ -82,7 +84,25 @@ struct DFSTraceGenEngine
     DFSTraceGenEngine(EventSet &&events, const TrackerFactory &trackerFactory)
         : events(events), tracker(trackerFactory(events)) {}
 
-    TraceGenerator<TraceResult<Event>> operator()() &
+    auto getResult(bool isMaximal) const
+    {
+        if constexpr (GeneratePredecessors)
+        {
+            typename Poset<Event>::OrderRelationT order;
+            for(const auto &e : currentPath){
+                auto preds = tracker.poset_predecessors(e); // Ensure the poset predecessors are computed for each event in the current path
+                for(const auto &pred : preds)
+                    order.push_back({pred, e}); // Add the predecessors and the event to the poset order
+            }
+            return Poset<Event>{currentPath, order};
+        }
+        else
+        {
+            return TraceResult<Event>{currentPath, isMaximal};
+        }
+    }
+
+    TraceGeneratorByValue<YieldType> operator()() &
     {
         // 1. Find currently enabled nodes by querying the tracker
         // This replaces the internal frontier logic
@@ -92,7 +112,7 @@ struct DFSTraceGenEngine
                 enabledCandidates.push_back(e);
 
         // 2. Yield current trace. Maximal if no events can currently fire.
-        co_yield TraceResult<Event>{currentPath, enabledCandidates.empty()};
+        co_yield getResult(enabledCandidates.empty());
 
         // 3. DFS Recursion
         for (const auto &en : enabledCandidates)
@@ -113,11 +133,11 @@ struct DFSTraceGenEngine
     }
 };
 
-template <class TrackerFactory>
+template <bool GeneratePredecessors = false, class TrackerFactory>
 auto getDFSTraceGenFactory(TrackerFactory trackerFactory)
 {
     return [trackerFactory](auto &&events)
     {
-        return DFSTraceGenEngine<decltype(events), TrackerFactory>(std::forward<decltype(events)>(events), trackerFactory);
+        return DFSTraceGenEngine<decltype(events), TrackerFactory, GeneratePredecessors>(std::forward<decltype(events)>(events), trackerFactory);
     };
 }

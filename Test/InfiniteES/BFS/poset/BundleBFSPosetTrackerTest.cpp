@@ -245,33 +245,6 @@ TEST(BundleBFSPosetTrackerTest, HandlesConflictsWithSuccessors)
     EXPECT_FALSE(tracker.is_enabled("e"));
 }
 
-std::string posetToString(const Poset<std::string> &poset)
-{
-    std::string result = "{";
-    for (const auto &event : poset.events)
-    {
-        result += event + ",";
-    }
-    result += "}, ";
-
-    for(const auto &rel : poset.order)
-    {
-        result += rel.first + "->" + rel.second + ",";
-    }
-    
-    return result;
-}
-
-std::string posetsToString(const std::vector<Poset<std::string>> &posets)
-{
-    std::string result;
-    for (const auto &poset : posets)
-    {
-        result += posetToString(poset) + "\n";
-    }
-    return result;
-}
-
 TEST(BundleBFSPosetTrackerTest, ProducesExpectedBundlePosets)
 {
     std::vector<std::string> events = {"e1", "e2", "e3", "e4", "e5"};
@@ -340,7 +313,7 @@ TEST(BundleBFSPosetTrackerTest, ProducesExpectedBundlePosets)
         {{"e2", "e4", "e5"}, {{"e2", "e4"}, {"e4", "e5"}}}, //trace e2,e4,e5
     };
     ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected) << "\nActual: " << posetsToString(posets);
-    EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform([](const Poset<std::string> &p) { return p.events; })));
+    EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform([](const Poset<std::string> &p) { return p.events(); })));
 }
 
 TEST(BundleBFSPosetTrackerTest, DoesNotDuplicatePosetWhenAlreadyEnabledSuccessorIsVisited)
@@ -435,5 +408,5 @@ TEST(BundleBFSPosetTrackerTest, ProducesExpectedExtendedBundleTraces)
         posets.push_back(generator.get_value());
     }
     ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected) << "\nActual: " << posetsToString(posets);
-    EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform([](const Poset<std::string> &p) { return p.events; })));
+    EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform([](const Poset<std::string> &p) { return p.events(); })));
 }
