@@ -65,12 +65,13 @@ TEST(BundleBFSTrackerTest, FireAndPropagateBundleEnabling)
     tracker.register_discovered_node("c");
 
     // Firing 'a' satisfies the first bundle {a, b}, but 'e' still needs the bundle {c} to be satisfied
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("e"));
 
     // Firing 'c' satisfies the second bundle. Now all bundles are satisfied.
-    newly_enabled = tracker.fire_and_propagate("c");
+    tracker.fire_and_propagate("c", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_TRUE(tracker.is_enabled("e"));
 }
@@ -92,11 +93,14 @@ TEST(BundleBFSTrackerTest, DoesNotReportAnAlreadyEnabledSuccessorAgain)
     tracker.register_discovered_node("a");
     tracker.register_discovered_node("b");
 
-    EXPECT_THAT(tracker.fire_and_propagate("a"), ElementsAre("d"));
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
+    EXPECT_THAT(newly_enabled, ElementsAre("d"));
     EXPECT_TRUE(tracker.is_enabled("d"));
     // This fixture lets both bundle members fire to exercise the tracker
     // transition independently of bundle-member conflict pruning.
-    EXPECT_THAT(tracker.fire_and_propagate("b"), ElementsAre());
+    tracker.fire_and_propagate("b", newly_enabled);
+    EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_TRUE(tracker.is_enabled("d"));
 }
 
@@ -130,10 +134,11 @@ TEST(BundleBFSTrackerTest, ConflictVaporization)
     tracker.register_discovered_node("c");
 
     // Fire 'x' first. This should inhibit 'e'.
-    tracker.fire_and_propagate("x");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("x", newly_enabled);
 
     // Even if we now fire 'a' (the enabler for 'e'), 'e' should not become enabled
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("e"));
 }
@@ -160,11 +165,12 @@ TEST(BundleBFSTrackerTest, SelfCleanupAfterFire)
     tracker.register_discovered_node("b");
     tracker.register_discovered_node("c");
 
-    tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_TRUE(tracker.is_enabled("e"));
 
     // Firing 'e' itself should remove it from the watch list
-    tracker.fire_and_propagate("e");
+    tracker.fire_and_propagate("e", newly_enabled);
     EXPECT_FALSE(tracker.is_enabled("e"));
 }
 
@@ -230,7 +236,8 @@ TEST(BundleBFSTrackerTest, HandlesConflictsWithSuccessors)
     EXPECT_TRUE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("e"));
 
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_FALSE(tracker.is_enabled("e"));
 }

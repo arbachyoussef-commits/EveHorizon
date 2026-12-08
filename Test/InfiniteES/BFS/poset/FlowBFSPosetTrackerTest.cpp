@@ -33,14 +33,15 @@ TEST(FlowBFSPosetTrackerTest, ReturnsAllCausalPredecessorsWhenEventFires)
     Tracker tracker(get_predecessors, get_successors, get_conflicts);
     for (const auto *event : {"a", "b", "c"}) tracker.register_discovered_node(event);
 
-    auto result_b = tracker.fire_and_propagate("b");
-    EXPECT_THAT(result_b.predecessors, IsEmpty());
-    EXPECT_THAT(result_b.newly_enabled, ElementsAre("e"));
+    std::vector<std::string> newly_enabled;
+    auto result = tracker.fire_and_propagate("b", newly_enabled);
+    EXPECT_THAT(result, IsEmpty());
+    EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_TRUE(tracker.is_enabled("e"));
 
-    auto result_e = tracker.fire_and_propagate("e");
-    EXPECT_THAT(result_e.predecessors, UnorderedElementsAre("a", "b", "c"));
-    EXPECT_THAT(result_e.newly_enabled, IsEmpty());
+    result = tracker.fire_and_propagate("e", newly_enabled);
+    EXPECT_THAT(result, UnorderedElementsAre("a", "b", "c"));
+    EXPECT_THAT(newly_enabled, IsEmpty());
 }
 
 TEST(FlowBFSPosetTrackerTest, ProjectsUnfiredCausalPredecessorsFromPosets)

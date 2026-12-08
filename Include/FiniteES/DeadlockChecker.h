@@ -5,7 +5,7 @@
 #include <set>
 #include <ranges>
 #include "DFSTraceGenerator.h"
-#include "EveHorizonConcepts.h"
+#include "CommonConcepts.h"
 
 /**
  * Checks if a maximal trace is "complete".

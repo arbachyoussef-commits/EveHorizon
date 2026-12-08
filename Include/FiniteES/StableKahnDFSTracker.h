@@ -4,7 +4,7 @@
 #include <vector>
 #include <memory>
 #include <functional>
-#include "EveHorizonConcepts.h"
+#include "FiniteES/concepts.h"
 
 template<bool TrackPredecessors_>
 struct EnablingSetMetadata

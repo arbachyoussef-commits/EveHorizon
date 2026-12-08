@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <memory>
 #include <functional>
-#include "EveHorizonConcepts.h"
+#include "FiniteES/concepts.h"
 
 /**
  * BundleKahnDFSTracker is a state tracker used for Kahn's algorithm of generating traces specific to Bundle Event Structures, which have a more complex enabling condition than Prime or Stable ES. In a Bundle ES, an event can be enabled by multiple "bundles" of events, where each bundle is an OR-set of events (i.e., at least one event from the bundle must have fired).

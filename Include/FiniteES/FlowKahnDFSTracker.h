@@ -5,7 +5,7 @@
 #include <functional>
 #include <ranges>
 #include <unordered_map>
-#include "EveHorizonConcepts.h"
+#include "FiniteES/concepts.h"
 
 template <std::ranges::input_range NodeSet, class PredecessorGetter, class ConflictGetter>
     requires EventRangeGetter<PredecessorGetter, std::ranges::range_value_t<NodeSet>> &&

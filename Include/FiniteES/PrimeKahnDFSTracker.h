@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <functional>
-#include "EveHorizonConcepts.h"
+#include "FiniteES/concepts.h"
 
 /**
  * PrimeKahnTracker is a state tracker used for Kahn's algorithm of generating traces specific to Prime Event Structures, which have a simple enabling condition based on immediate causal predecessors and symmetric conflicts. In a Prime ES, an event is enabled if all of its immediate causal predecessors have fired and none of its conflicting events have fired.

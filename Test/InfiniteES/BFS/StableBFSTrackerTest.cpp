@@ -76,7 +76,8 @@ TEST(StableBFSTrackerTest, FireAndPropagateSimpleEnabling)
     tracker.register_discovered_node(1);
     tracker.register_discovered_node(4);
 
-    auto newly_enabled = tracker.fire_and_propagate(1);
+    std::vector<int> newly_enabled;
+    tracker.fire_and_propagate(1, newly_enabled);
 
     // Event 2 should be in the returned vector and report as enabled
     EXPECT_TRUE(std::ranges::find(newly_enabled, 2) != std::end(newly_enabled));
@@ -106,12 +107,15 @@ TEST(StableBFSTrackerTest, DoesNotReportAnAlreadyEnabledSuccessorAgain)
         tracker(histories, successors, conflicts);
     for (const auto *event : {"a", "b", "c"}) tracker.register_discovered_node(event);
 
-    EXPECT_THAT(tracker.fire_and_propagate("c"), testing::ElementsAre("d"));
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("c", newly_enabled);
+    EXPECT_THAT(newly_enabled, testing::ElementsAre("d"));
     EXPECT_TRUE(tracker.is_enabled("d"));
 
     // d remains enabled through {c}; firing independent event a must not
     // report d a second time just because a is also a declared successor.
-    EXPECT_THAT(tracker.fire_and_propagate("a"), testing::ElementsAre());
+    tracker.fire_and_propagate("a", newly_enabled);
+    EXPECT_THAT(newly_enabled, testing::ElementsAre());
 }
 
 TEST(StableBFSTrackerTest, StableCausalityOrLogic)
@@ -123,7 +127,8 @@ TEST(StableBFSTrackerTest, StableCausalityOrLogic)
     tracker.register_discovered_node(4);
 
     // Fire 1 only
-    auto newly_enabled = tracker.fire_and_propagate(1);
+    std::vector<int> newly_enabled;
+    tracker.fire_and_propagate(1, newly_enabled);
 
     // Event 3 should be enabled because one of its alternative histories (1) is satisfied
     EXPECT_TRUE(std::ranges::find(newly_enabled, 3) != std::end(newly_enabled));
@@ -139,11 +144,12 @@ TEST(StableBFSTrackerTest, StableCausalityAndLogic)
     tracker.register_discovered_node(4);
 
     // Fire 1
-    tracker.fire_and_propagate(1);
+    std::vector<int> newly_enabled;
+    tracker.fire_and_propagate(1, newly_enabled);
     EXPECT_FALSE(tracker.is_enabled(5)); // Still needs 4
 
     // Fire 4
-    auto newly_enabled = tracker.fire_and_propagate(4);
+    tracker.fire_and_propagate(4, newly_enabled);
     EXPECT_TRUE(std::ranges::find(newly_enabled, 5) != std::end(newly_enabled));
     EXPECT_TRUE(tracker.is_enabled(5));
 }
@@ -157,7 +163,8 @@ TEST(StableBFSTrackerTest, SymmetricConflictVaporization)
     tracker.register_discovered_node(4);
 
     // Fire 1 -> This should vaporize 6 because they are in conflict
-    tracker.fire_and_propagate(1);
+    std::vector<int> newly_enabled;
+    tracker.fire_and_propagate(1, newly_enabled);
 
     // 6 should no longer be in the watch list/enabled
     EXPECT_FALSE(tracker.is_enabled(6));
@@ -185,11 +192,12 @@ TEST(StableBFSTrackerTest, FireErasesSelf)
     tracker.register_discovered_node(4);
 
     // Fire 1 to enable 2
-    tracker.fire_and_propagate(1);
+    std::vector<int> newly_enabled;
+    tracker.fire_and_propagate(1, newly_enabled);
     EXPECT_TRUE(tracker.is_enabled(2));
 
     // Now fire 2
-    tracker.fire_and_propagate(2);
+    tracker.fire_and_propagate(2, newly_enabled);
 
     // 2 should be erased from active watch list after firing
     EXPECT_FALSE(tracker.is_enabled(2));
@@ -262,7 +270,8 @@ TEST(StableBFSTrackerTest, HandlesConflictsWithSuccessors)
     EXPECT_TRUE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("e"));
 
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_THAT(newly_enabled, testing::ElementsAre());
     EXPECT_FALSE(tracker.is_enabled("e"));
 }

@@ -49,17 +49,19 @@ TEST(StableBFSPosetTrackerTest, StableOrAndEnablingRecordsTheChosenHistory)
 
     for (const auto *event : {"a", "b", "c"}) tracker.register_discovered_node(event);
     tracker.register_discovered_node("e");
-    EXPECT_TRUE(tracker.fire_and_propagate("a").newly_enabled.empty());
+    std::vector<std::string> newly_enabled;
+    auto predecessors = tracker.fire_and_propagate("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("e"));
 
-    auto [preds_b, enabled_b] = tracker.fire_and_propagate("b");
-    EXPECT_THAT(preds_b, ElementsAre());
-    EXPECT_THAT(enabled_b, ElementsAre("e"));
+    predecessors = tracker.fire_and_propagate("b", newly_enabled);
+    EXPECT_THAT(predecessors, ElementsAre());
+    EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_TRUE(tracker.is_enabled("e"));
 
-    auto [preds_e, enabled_e] = tracker.fire_and_propagate("e");
-    EXPECT_THAT(preds_e, UnorderedElementsAre("a", "b"));
-    EXPECT_THAT(enabled_e, ElementsAre());
+    predecessors = tracker.fire_and_propagate("e", newly_enabled);
+    EXPECT_THAT(predecessors, UnorderedElementsAre("a", "b"));
+    EXPECT_THAT(newly_enabled, ElementsAre());
 }
 
 TEST(StableBFSPosetTrackerTest, DoesNotReportAnAlreadyEnabledSuccessorAgain)
@@ -84,12 +86,14 @@ TEST(StableBFSPosetTrackerTest, DoesNotReportAnAlreadyEnabledSuccessorAgain)
         tracker(histories, successors, conflicts);
     for (const auto *event : {"a", "b", "c"}) tracker.register_discovered_node(event);
 
-    auto [preds_c, enabled_c] = tracker.fire_and_propagate("c");
-    EXPECT_THAT(enabled_c, ElementsAre("d"));
+    std::vector<std::string> newly_enabled;
+    auto predecessors = tracker.fire_and_propagate("c", newly_enabled);
+    EXPECT_THAT(newly_enabled, ElementsAre("d"));
     EXPECT_TRUE(tracker.is_enabled("d"));
 
-    auto [preds_a, enabled_a] = tracker.fire_and_propagate("a");
-    EXPECT_THAT(enabled_a, ElementsAre());
+    predecessors = tracker.fire_and_propagate("a", newly_enabled);
+    EXPECT_THAT(predecessors, ElementsAre());
+    EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_TRUE(tracker.is_enabled("d"));
 }
 
@@ -116,8 +120,9 @@ TEST(StableBFSPosetTrackerTest, ConflictInhibitsAnOtherwiseEnabledSuccessor)
     tracker.register_discovered_node("a");
     EXPECT_TRUE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("e"));
-    auto [preds, newly_enabled] = tracker.fire_and_propagate("a");
-    EXPECT_THAT(preds, ElementsAre());
+    std::vector<std::string> newly_enabled;
+    auto predecessors = tracker.fire_and_propagate("a", newly_enabled);
+    EXPECT_THAT(predecessors, ElementsAre());
     EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_FALSE(tracker.is_enabled("e"));
 

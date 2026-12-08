@@ -112,9 +112,7 @@ public:
         : get_predecessors_(std::move(p)), get_successors_(std::move(s)), get_conflicts_(std::move(c))
     {
         for (const auto &n : events)
-        {
             ensure_state_registered(n);
-        }
     }
 
     bool is_enabled(const Node &n) const
@@ -128,9 +126,9 @@ public:
         return std::ranges::empty(get_predecessors_(n));
     }
 
-    std::vector<Node> push(const Node &firedNode)
+    void push(const Node &firedNode, std::vector<Node> &newly_enabled)
     {
-        std::vector<Node> newly_enabled;
+        newly_enabled.clear();
         ensure_state_registered(firedNode);
         live_registry_.at(firedNode).fired = true;
 
@@ -141,8 +139,6 @@ public:
         // Advance causality downstream
         propagate_causality(firedNode, -1, [&newly_enabled](const Node &n)
                             { newly_enabled.push_back(n); });
-
-        return newly_enabled;
     }
 
     void pop(const Node &firedNode)

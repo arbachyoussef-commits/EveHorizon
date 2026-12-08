@@ -6,7 +6,7 @@
 #include <ranges>
 #include <coroutine>
 #include <utility>
-#include "EveHorizonConcepts.h"
+#include "InfiniteES/DFS/concepts.h"
 #include "Util.h"
 
 /**
@@ -205,6 +205,7 @@ public:
             }
 
             bool branched = false;
+            std::vector<Node> newly_discovered;
             // Move horizontally through candidate events in the virtual frame segment
             while (current_frame.current_search_idx < current_frame.frontier_end_idx)
             {
@@ -213,7 +214,7 @@ public:
 
                 if (tracker_.is_enabled(next_node))
                 {
-                    auto newly_discovered = tracker_.push(next_node);
+                    tracker_.push(next_node, newly_discovered);
 
                     expand_frontier_branch(current_frame, candidate_idx, newly_discovered,
                                            master_frontier_buffer, execution_stack, next_node);

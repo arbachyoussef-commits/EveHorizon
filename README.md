@@ -63,19 +63,28 @@ while (generator.next())
 
 `Poset<Event>` contains the events in the prefix and an `order` vector of `(predecessor, event)` pairs. Whenever an event fires, the tracker returns predecessor candidates with the newly enabled events. The generator adds a pair from each candidate to the fired event, then projects the relation onto the events in that prefix: any pair with an endpoint outside the prefix is removed. The generator sorts the event list and order pairs for consistent output. It does not compute reflexive or transitive closure.
 
-The way a tracker determines predecessor candidates depends on the event-structure type. Some relations are static, so the tracker can return the event's declared predecessors directly. Other types have alternative enabling explanations, and the particular predecessor set depends on which events fired in that run. Those trackers must retain enough branch-local state to recover the enabling explanation used when the event fires.
+The way a tracker determines predecessor candidates depends on the event-structure type. Some relations are static, so the tracker can return the event's declared predecessors directly. Stable ESs have alternative enabling explanations whose selected set depends on the events fired in that run, so their trackers retain enough branch-local state to recover the set that enabled an event.
 
 | Event structure | BFS poset tracker | How it obtains predecessor candidates |
 | --- | --- | --- |
 | Prime | `PrimePosetBFSTracker` | Returns all declared causal predecessors. The causal relation is fixed, so no run-specific predecessor history is needed. |
-| Bundle | `BundleBFSPosetTracker` | Tracks fired events that satisfied the successor's bundle requirements and returns them when the successor fires. It also returns events inhibited by the fired event, so asymmetric conflict with an event that already fired can appear as an order edge. |
+| Bundle | `BundleBFSPosetTracker` | By default, tracks which bundle members actually fired and returns those witnesses. `ReturnCandidates` instead returns every member of the fired event's enabling bundles and all events it inhibits; projection filters candidates absent from the run. |
 | Stable | `StableBFSPosetTracker` | Tracks enabling progress per alternative history. When the event fires, it returns the complete enabling set that was satisfied for that run; this preserves which history enabled it. |
 | Flow | `FlowBFSPosetTracker` | Returns all declared causal predecessors, as for prime ESs. Flow enabling can allow some of them to remain unfired, so projection removes those absent from the run. |
 | Dual (bundle-based) | Not provided | Dual ESs admit multiple possible definitions of their associated posets. Without a selected definition, there is no single predecessor relation for a tracker to emit. `DualBFSTracker` supports trace generation only. |
 
 The library does not provide proper poset generation for dual ESs. Multiple definitions are possible for the poset associated with a dual ES, so choosing one would impose semantics that are not canonical across those definitions. The `DualBFSTracker` is intended for trace generation; it should not be used as a dual ES poset tracker.
 
-Projection is useful when a tracker can cheaply return a safe superset of candidates. For example, a prime or flow tracker can return the full static predecessor list, while the generator keeps only predecessors present in the current prefix. Projection cannot infer which alternative enabling set was used: bundle and stable trackers must track that choice and report the corresponding predecessors themselves. For bundle inhibition candidates, projection keeps only inhibited events that occurred earlier in the run; events inhibited later are absent and their candidate pairs are discarded.
+Projection is useful when a tracker can cheaply return a safe superset of candidates. For example, a prime or flow tracker can return the full static predecessor list, while the generator keeps only predecessors present in the current prefix. For bundles, `BundleBFSPredecessorPolicy::ReturnCandidates` returns all members of the fired event's enabling bundles: in a valid Bundle ES, members of each bundle conflict pairwise, so projection retains the member that fired in the run. Both policies include inhibitor candidates; projection keeps only inhibited events that occurred earlier in the run. Stable trackers still need to track which enabling set was satisfied, because projection cannot recover that choice.
+
+`BundleBFSPosetTracker` supports two compile-time policies. The default `BundleBFSPredecessorPolicy::TrackFired` stores only bundle members that fired in each branch's pending tracker state. Choose it when bundles are large or many members will be absent from a run, and per-branch history remains affordable. `BundleBFSPredecessorPolicy::ReturnCandidates` stores no predecessor history in pending states, but constructs a temporary list containing every member of each fired event's bundles when that event fires. Choose it when copying tracker state across a wide BFS frontier is the main memory cost and bundles are modest. Both policies produce the same posets for valid Bundle ESs; `ReturnCandidates` relies on pairwise conflict within each bundle and is not a policy for Dual ES posets.
+
+```cpp
+using HistoryTracker = BundleBFSPosetTracker<Event, Bundles, Successors, Inhibitors>;
+using CandidateTracker = BundleBFSPosetTracker<
+    Event, Bundles, Successors, Inhibitors,
+    BundleBFSPredecessorPolicy::ReturnCandidates>;
+```
 
 Different traces can produce the same poset. To filter repeated outputs, wrap the generator with `uniqueGenerator` from `InfiniteES/Util.h`:
 

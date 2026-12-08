@@ -5,11 +5,20 @@
 #include <functional>
 #include <memory>
 #include <type_traits>
-#include "EveHorizonConcepts.h"
+#include "InfiniteES/BFS/concepts.h"
+
+/** Selects how a bundle BFS poset tracker derives predecessor information. */
+enum class BundleBFSPredecessorPolicy
+{
+    /** Store only fired bundle witnesses in each branch's pending state. */
+    TrackFired,
+    /** Return all bundle members at fire time and rely on poset projection. */
+    ReturnCandidates
+};
 
 namespace bundle_bfs_detail
 {
-template <typename Event, bool TrackPredecessors>
+template <typename Event, bool Track>
 struct PredecessorHistory
 {
 };
@@ -65,8 +74,10 @@ struct BundleSatisfactionHistory<true>
  *
  * With the default `CountBundleOnce = false`, the tracker uses ordinary
  * bundle-ES accounting, where members of a bundle are pairwise conflicting.
- * `TrackPredecessors` enables run-specific predecessor recording for poset
- * generation. `CountBundleOnce` changes bundle accounting for dual ESs, where
+ * When predecessor tracking is enabled, `PredecessorMode` selects between
+ * recording fired bundle witnesses in branch state and returning all bundle
+ * members as candidates for projection. `CountBundleOnce` changes bundle
+ * accounting for dual ESs, where
  * compatible members of a bundle can all fire: each bundle condition is then
  * counted only on the first member fired from that bundle.
  *
@@ -79,23 +90,27 @@ struct BundleSatisfactionHistory<true>
  * @tparam SuccessorGetter Returns events whose enabling conditions may be
  *         updated when an event fires.
  * @tparam InhibitedGetter Returns events inhibited by a fired event.
- * @tparam TrackPredecessors When true, return the fired enabling witnesses
- *         and inhibited events in a `FireResult`, for poset construction.
+ * @tparam TrackPredecessors When true, return predecessors from `fire_and_propagate`.
  * @tparam CountBundleOnce When true, track satisfaction per bundle so multiple
  *         compatible members cannot satisfy the same bundle condition twice.
+ * @tparam PredecessorMode Chooses history tracking or candidate projection.
  */
 template <typename Node, class BundleGetter, class SuccessorGetter, class InhibitedGetter,
-          bool TrackPredecessors = false, bool CountBundleOnce = false>
+          bool TrackPredecessors = false, bool CountBundleOnce = false,
+          BundleBFSPredecessorPolicy PredecessorMode = BundleBFSPredecessorPolicy::TrackFired>
     requires NestedEventRangeGetter<BundleGetter, Node> &&
              EventRangeGetter<SuccessorGetter, Node> &&
              EventRangeGetter<InhibitedGetter, Node>
 class BundleBFSTracker
 {
 public:
-    using PropagationResult = std::conditional_t<TrackPredecessors, FireResult<Node>, std::vector<Node>>;
+    using PredecessorResult = std::conditional_t<TrackPredecessors, std::vector<Node>, void>;
 
     /** Branch-local enabling state for one discovered event. */
-    struct PendingState : bundle_bfs_detail::PredecessorHistory<Node, TrackPredecessors>,
+    static constexpr bool StoreFiredPredecessors = TrackPredecessors &&
+        PredecessorMode == BundleBFSPredecessorPolicy::TrackFired;
+
+    struct PendingState : bundle_bfs_detail::PredecessorHistory<Node, StoreFiredPredecessors>,
                           bundle_bfs_detail::BundleSatisfactionHistory<CountBundleOnce>
     {
     private:
@@ -109,7 +124,7 @@ public:
         void set_inhibited()
         {
             inhibited_ = true;
-            if constexpr (TrackPredecessors)
+            if constexpr (StoreFiredPredecessors)
                 std::vector<Node>().swap(this->fired_predecessors);
         }
 
@@ -158,26 +173,45 @@ public:
     }
 
     /** Record an enabled event firing.
-     * Removes the fired event from pending state, applies inhibition, updates
-     * successor bundle conditions, and returns newly enabled successors. When
-     * `TrackPredecessors` is true, returns a `FireResult` containing the fired
-     * predecessor witnesses and newly enabled successors instead.
+     * Removes the fired event from pending state, applies inhibition, and updates
+     * successor bundle conditions. Newly enabled successors are written to
+     * the caller-provided buffer; predecessors are returned when tracking is on.
      */
-    PropagationResult fire_and_propagate(const Node &firedNode)
+    auto fire_and_propagate(const Node &firedNode, std::vector<Node> &newly_enabled) -> PredecessorResult
     {
+        newly_enabled.clear();
         std::vector<Node> predecessors;
-        if constexpr (TrackPredecessors)
-            predecessors = std::move(active_watch_list[firedNode].fired_predecessors);
 
-        std::vector<Node> newly_enabled;
+        if constexpr (TrackPredecessors)
+        {
+            if constexpr (PredecessorMode == BundleBFSPredecessorPolicy::TrackFired)
+            {
+                const auto &fired_predecessors = active_watch_list[firedNode].fired_predecessors;
+                predecessors.insert(predecessors.end(), fired_predecessors.begin(), fired_predecessors.end());
+            }
+            else
+                for (const auto &bundle : get_bundles(firedNode))
+                    predecessors.insert(predecessors.end(), std::begin(bundle), std::end(bundle));
+        }
 
         // 1. Clean up the fired event itself
         active_watch_list.erase(firedNode);
 
         // 2. Disable conflicting events before updating the enablement relation as there can be an event {a}->b and a#b
-        for (const auto &inh : get_inhibited(firedNode))
-            // Mark it as inhibited. If no state, create a fresh one; we do not care about its enabling counter as it is inhibited anyway
-            active_watch_list[inh].set_inhibited();
+        if constexpr (TrackPredecessors)
+        {
+            const auto inhibited_events = get_inhibited(firedNode);
+            predecessors.insert(predecessors.end(), std::begin(inhibited_events), std::end(inhibited_events));
+            for (const auto &inh : inhibited_events)
+                // If no state exists, create one; its enabling counter is irrelevant once inhibited.
+                active_watch_list[inh].set_inhibited();
+        }
+        else
+        {
+            for (const auto &inh : get_inhibited(firedNode))
+                // If no state exists, create one; its enabling counter is irrelevant once inhibited.
+                active_watch_list[inh].set_inhibited();
+        }
 
         // 3. Discover and update successors
         for (const auto &succ : get_successors(firedNode))
@@ -193,7 +227,7 @@ public:
                 continue;
 
             bool satisfied_a_bundle = false;
-            //Get the bundles of the successor and see which ones contain the fired node. Mark those bundles as satisfied.
+            // Get the bundles of the successor and see which ones contain the fired node.
             for (std::size_t bundle_index = 0; const auto &b : get_bundles(succ))
             {
                 if (std::ranges::find(b, firedNode) != std::end(b))
@@ -201,7 +235,7 @@ public:
                 ++bundle_index;
             }
 
-            if constexpr (TrackPredecessors)
+            if constexpr (StoreFiredPredecessors)
                 if (satisfied_a_bundle)
                     state.fired_predecessors.push_back(firedNode);
 
@@ -210,13 +244,7 @@ public:
         }
 
         if constexpr (TrackPredecessors)
-        {
-            const auto inhibited = get_inhibited(firedNode);
-            predecessors.insert(predecessors.end(), std::begin(inhibited), std::end(inhibited));
-            return {std::move(predecessors), std::move(newly_enabled)};
-        }
-        else
-            return newly_enabled;
+            return predecessors;
     }
 };
 

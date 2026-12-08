@@ -59,11 +59,12 @@ TEST(FlowBFSTrackerTest, FireAndPropagatePredecessors)
 
     tracker.register_discovered_node("e");
 
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("e"));
 
-    newly_enabled = tracker.fire_and_propagate("c");
+    tracker.fire_and_propagate("c", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_TRUE(tracker.is_enabled("e"));
 }
@@ -96,10 +97,11 @@ TEST(FlowBFSTrackerTest, ConflictVaporization)
     tracker.register_discovered_node("e");
 
     // Fire 'x' first. This should inhibit 'e'.
-    tracker.fire_and_propagate("x");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("x", newly_enabled);
 
     // Even if we now fire 'a' (the enabler for 'e'), 'e' should not become enabled
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("e"));
 }
@@ -130,11 +132,12 @@ TEST(BundleBFSTrackerTest, SelfCleanupAfterFire)
         tracker(get_preds, get_succ, get_conf);
 
     tracker.register_discovered_node("e");
-    tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_TRUE(tracker.is_enabled("e"));
 
     // Firing 'e' itself should remove it from the watch list
-    tracker.fire_and_propagate("e");
+    tracker.fire_and_propagate("e", newly_enabled);
     EXPECT_FALSE(tracker.is_enabled("e"));
 }
 
@@ -171,13 +174,14 @@ TEST(FlowBFSTrackerTest, HandlesConflictsAmongPredecessors)
     tracker.register_discovered_node("b");
     tracker.register_discovered_node("c");
 
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_TRUE(tracker.is_enabled("c"));
     EXPECT_FALSE(tracker.is_enabled("e"));
     EXPECT_FALSE(tracker.is_enabled("b"));
 
-    newly_enabled = tracker.fire_and_propagate("c");
+    tracker.fire_and_propagate("c", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_TRUE(tracker.is_enabled("e"));
     EXPECT_FALSE(tracker.is_enabled("b"));
@@ -216,12 +220,13 @@ TEST(FlowBFSTrackerTest, HandlesConflictsAmongPredecessors2)
     tracker.register_discovered_node("b");
     tracker.register_discovered_node("c");
 
-    auto newly_enabled = tracker.fire_and_propagate("b");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("b", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("c"));
 
-    newly_enabled = tracker.fire_and_propagate("e");
+    tracker.fire_and_propagate("e", newly_enabled);
     EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("c"));
@@ -261,13 +266,14 @@ TEST(FlowBFSTrackerTest, DistinguishesBetweenConflictsInsideAndOutsidePredecesso
     tracker.register_discovered_node("c");
     tracker.register_discovered_node("d");
 
-    auto newly_enabled = tracker.fire_and_propagate("b");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("b", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("c"));
     EXPECT_FALSE(tracker.is_enabled("d"));
 
-    newly_enabled = tracker.fire_and_propagate("e");
+    tracker.fire_and_propagate("e", newly_enabled);
     EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("c"));
@@ -314,7 +320,8 @@ TEST(FlowBFSTrackerTest, HandlesSelfConflictingEventsSuccessfully)
     EXPECT_FALSE(tracker.is_enabled("c"));
     EXPECT_FALSE(tracker.is_enabled("d"));
 
-    auto newly_enabled = tracker.fire_and_propagate("b");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("b", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("c"));
@@ -359,7 +366,8 @@ TEST(FlowBFSTrackerTest, HandlesSelfDependentEventsSuccessfully)
     EXPECT_FALSE(tracker.is_enabled("c"));
     EXPECT_FALSE(tracker.is_enabled("d"));
 
-    auto newly_enabled = tracker.fire_and_propagate("b");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("b", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("c"));
@@ -403,7 +411,8 @@ TEST(FlowBFSTrackerTest, HandlesEventConflictingWithItsSuccessorSuccessfully)
     EXPECT_FALSE(tracker.is_enabled("b"));
     EXPECT_FALSE(tracker.is_enabled("c"));
 
-    auto newly_enabled = tracker.fire_and_propagate("a");
+    std::vector<std::string> newly_enabled;
+    tracker.fire_and_propagate("a", newly_enabled);
     EXPECT_THAT(newly_enabled, ElementsAre());
     EXPECT_FALSE(tracker.is_enabled("b"));
     EXPECT_FALSE(tracker.is_enabled("c"));

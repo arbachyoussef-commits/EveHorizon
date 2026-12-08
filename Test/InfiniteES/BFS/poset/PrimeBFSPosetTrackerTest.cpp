@@ -30,18 +30,19 @@ TEST(PrimeBFSPosetTrackerTest, ReturnsCausalPredecessorsWhenEventFires)
     tracker.register_discovered_node("a");
     tracker.register_discovered_node("b");
 
-    auto result_a = tracker.fire_and_propagate("a");
-    EXPECT_THAT(result_a.predecessors, IsEmpty());
-    EXPECT_THAT(result_a.newly_enabled, IsEmpty());
+    std::vector<std::string> newly_enabled;
+    auto result = tracker.fire_and_propagate("a", newly_enabled);
+    EXPECT_THAT(result, IsEmpty());
+    EXPECT_THAT(newly_enabled, IsEmpty());
 
-    auto result_b = tracker.fire_and_propagate("b");
-    EXPECT_THAT(result_b.predecessors, IsEmpty());
-    EXPECT_THAT(result_b.newly_enabled, ElementsAre("e"));
+    result = tracker.fire_and_propagate("b", newly_enabled);
+    EXPECT_THAT(result, IsEmpty());
+    EXPECT_THAT(newly_enabled, ElementsAre("e"));
     EXPECT_TRUE(tracker.is_enabled("e"));
 
-    auto result_e = tracker.fire_and_propagate("e");
-    EXPECT_THAT(result_e.predecessors, UnorderedElementsAre("a", "b"));
-    EXPECT_THAT(result_e.newly_enabled, IsEmpty());
+    result = tracker.fire_and_propagate("e", newly_enabled);
+    EXPECT_THAT(result, UnorderedElementsAre("a", "b"));
+    EXPECT_THAT(newly_enabled, IsEmpty());
 }
 
 TEST(PrimeBFSPosetTrackerTest, InhibitionDoesNotBecomeCausalPredecessorship)
@@ -61,9 +62,10 @@ TEST(PrimeBFSPosetTrackerTest, InhibitionDoesNotBecomeCausalPredecessorship)
     tracker.register_discovered_node("a");
     tracker.register_discovered_node("b");
 
-    auto result = tracker.fire_and_propagate("a");
-    EXPECT_THAT(result.predecessors, IsEmpty());
-    EXPECT_THAT(result.newly_enabled, IsEmpty());
+    std::vector<std::string> newly_enabled;
+    auto result = tracker.fire_and_propagate("a", newly_enabled);
+    EXPECT_THAT(result, IsEmpty());
+    EXPECT_THAT(newly_enabled, IsEmpty());
     EXPECT_FALSE(tracker.is_enabled("b"));
 }
 
@@ -109,4 +111,34 @@ TEST(PrimeBFSPosetTrackerTest, GeneratesCausalityPosetsForEachBFSRun)
     ASSERT_THAT(posets, UnorderedElementsAreArray(expected));
     EXPECT_TRUE(has_breadth_first_trace_order(posets | std::views::transform(
                                                     [](const Poset<std::string> &poset) { return poset.events(); })));
+}
+
+TEST(PrimeBFSPosetTrackerTest, TransitiveCausalityProducesTransitivePosetOrder)
+{
+    auto predecessors = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "b") return {"a"};
+        if (event == "c") return {"a", "b"};
+        return {};
+    };
+    auto successors = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "a") return {"b", "c"};
+        if (event == "b") return {"c"};
+        return {};
+    };
+    auto inhibited = [](const std::string &) -> std::vector<std::string>
+    { return {}; };
+
+    using Tracker = PrimePosetBFSTracker<std::string, decltype(predecessors),
+        decltype(successors), decltype(inhibited)>;
+    auto generator = exploreInfiniteHybridBFSPosets(
+        std::vector<std::string>{"a"}, Tracker(predecessors, successors, inhibited));
+
+    std::vector<Poset<std::string>> posets;
+    while (generator.next()) posets.push_back(generator.get_value());
+
+    const Poset<std::string> transitive_chain{
+        {"a", "b", "c"}, {{"a", "b"}, {"a", "c"}, {"b", "c"}}};
+    EXPECT_THAT(posets, Contains(transitive_chain));
 }

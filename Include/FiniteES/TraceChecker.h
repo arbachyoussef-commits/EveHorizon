@@ -3,7 +3,7 @@
 #include <vector>
 #include <algorithm>
 #include <optional>
-#include "EveHorizonConcepts.h"
+#include "CommonConcepts.h"
 
 template <class Event>
 struct TraceCheckResult

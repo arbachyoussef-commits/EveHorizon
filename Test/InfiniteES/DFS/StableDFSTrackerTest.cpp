@@ -115,7 +115,8 @@ TEST_F(StableDfsTraceExplorerTest, TrackerMaintainsAlternativeAndConjunctiveHist
     EXPECT_FALSE(tracker.is_enabled("e3"));
     EXPECT_FALSE(tracker.is_enabled("e5"));
 
-    const auto newly_enabled = tracker.push("e1");
+    EventSet newly_enabled;
+    tracker.push("e1", newly_enabled);
     const EventSet expected_newly_enabled{"e3"};
     EXPECT_EQ(newly_enabled, expected_newly_enabled);
     EXPECT_TRUE(tracker.is_enabled("e3")); // Alternative history {e1} is satisfied.
@@ -177,7 +178,9 @@ TEST(StableDfsTrackerTest, ConflictWithSuccessorPreventsAndDoesNotReportEnableme
         tracker(roots, enablers, successors, conflicts);
 
     EXPECT_TRUE(tracker.is_enabled("a"));
-    EXPECT_TRUE(tracker.push("a").empty());
+    EventSet newly_enabled;
+    tracker.push("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("b"));
     tracker.pop("a");
     EXPECT_TRUE(tracker.is_enabled("a"));
@@ -207,9 +210,12 @@ TEST(StableDfsTrackerTest, DoesNotReportAlreadyEnabledSuccessorAgain)
     StableDFSTracker<EventSet, decltype(enablers), decltype(successors), decltype(conflicts)>
         tracker(roots, enablers, successors, conflicts);
 
-    EXPECT_EQ(tracker.push("c"), EventSet{"d"});
+    EventSet newly_enabled;
+    tracker.push("c", newly_enabled);
+    EXPECT_EQ(newly_enabled, EventSet{"d"});
     EXPECT_TRUE(tracker.is_enabled("d"));
-    EXPECT_TRUE(tracker.push("a").empty());
+    tracker.push("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_TRUE(tracker.is_enabled("d"));
 
     tracker.pop("a");

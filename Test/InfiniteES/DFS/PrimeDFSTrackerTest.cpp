@@ -128,11 +128,13 @@ TEST_F(PrimeDfsTraceExplorerTest, TrackerPushAndPopRestoreCausalityAndConflicts)
     EXPECT_TRUE(tracker.is_enabled("e4"));
     EXPECT_FALSE(tracker.is_enabled("e3"));
 
-    EXPECT_TRUE(tracker.push("e1").empty());
+    std::vector<std::string> newly_enabled;
+    tracker.push("e1", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("e1"));
     EXPECT_FALSE(tracker.is_enabled("e4")); // e1 conflicts with e4.
 
-    const auto newly_enabled = tracker.push("e2");
+    tracker.push("e2", newly_enabled);
     const EventSet expected_newly_enabled{"e3"};
     EXPECT_EQ(newly_enabled, expected_newly_enabled);
     EXPECT_TRUE(tracker.is_enabled("e3"));
@@ -192,7 +194,9 @@ TEST(PrimeDfsTrackerTest, ConflictWithSuccessorPreventsAndDoesNotReportEnablemen
         tracker(roots, predecessors, successors, conflicts);
 
     EXPECT_TRUE(tracker.is_enabled("a"));
-    EXPECT_TRUE(tracker.push("a").empty());
+    EventSet newly_enabled;
+    tracker.push("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("b"));
 
     tracker.pop("a");

@@ -106,7 +106,8 @@ TEST_F(FlowDfsTraceExplorerTest, PruningOneBranchRestoresStateForItsSiblings)
 TEST_F(FlowDfsTraceExplorerTest, ConflictingPredecessorsSatisfyFlowRequirementsAndPopRestoresThem)
 {
     auto tracker = tracker_factory()(initial_roots);
-    const auto newly_enabled = tracker.push("b");
+    EventSet newly_enabled;
+    tracker.push("b", newly_enabled);
     const EventSet expected_newly_enabled{"e"};
     EXPECT_EQ(newly_enabled, expected_newly_enabled);
     EXPECT_TRUE(tracker.is_enabled("e"));
@@ -143,7 +144,8 @@ TEST(FlowDfsTrackerTest, ConflictOutsidePredecessorSetIsInhibitedWithoutSatisfyi
     FlowDFSTracker<EventSet, decltype(predecessors), decltype(successors), decltype(conflicts)>
         tracker(roots, predecessors, successors, conflicts);
 
-    const auto newly_enabled = tracker.push("b");
+    EventSet newly_enabled;
+    tracker.push("b", newly_enabled);
     const EventSet expected_newly_enabled{"e"};
     EXPECT_EQ(newly_enabled, expected_newly_enabled);
     EXPECT_TRUE(tracker.is_enabled("e"));
@@ -201,7 +203,8 @@ TEST(FlowDfsTrackerTest, SelfDependentEventsRemainDisabledAfterTheirOtherPredece
     EXPECT_FALSE(tracker.is_enabled("c"));
     EXPECT_FALSE(tracker.is_enabled("d"));
 
-    tracker.push("b");
+    EventSet newly_enabled;
+    tracker.push("b", newly_enabled);
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("c")); // Still requires itself.
     EXPECT_FALSE(tracker.is_enabled("d")); // Still requires a.
@@ -231,7 +234,9 @@ TEST(FlowDfsTrackerTest, ConflictWithSuccessorPreventsAndDoesNotReportEnablement
         tracker(roots, predecessors, successors, conflicts);
 
     EXPECT_TRUE(tracker.is_enabled("a"));
-    EXPECT_TRUE(tracker.push("a").empty());
+    EventSet newly_enabled;
+    tracker.push("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("b"));
     tracker.pop("a");
     EXPECT_TRUE(tracker.is_enabled("a"));

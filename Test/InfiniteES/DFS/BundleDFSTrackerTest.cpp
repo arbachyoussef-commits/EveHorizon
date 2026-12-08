@@ -173,9 +173,11 @@ TEST(BundleDfsTrackerTest, BundleAlternativesAndConjunctiveBundlesAreTrackedAndR
     BundleDFSTracker<EventSet, decltype(bundles), decltype(successors), decltype(inhibitors)>
         tracker(roots, bundles, successors, inhibitors);
 
-    EXPECT_TRUE(tracker.push("a").empty()); // Satisfies {a,b}, but not {c}.
+    EventSet newly_enabled;
+    tracker.push("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty()); // Satisfies {a,b}, but not {c}.
     EXPECT_FALSE(tracker.is_enabled("e"));
-    const auto newly_enabled = tracker.push("c");
+    tracker.push("c", newly_enabled);
     const EventSet expected_newly_enabled{"e"};
     EXPECT_EQ(newly_enabled, expected_newly_enabled);
     EXPECT_TRUE(tracker.is_enabled("e"));
@@ -235,7 +237,9 @@ TEST(BundleDfsTrackerTest, ConflictWithSuccessorIsAppliedBeforeEnabling)
         tracker(roots, bundles, successors, inhibitors);
 
     EXPECT_TRUE(tracker.is_enabled("a"));
-    EXPECT_TRUE(tracker.push("a").empty());
+    EventSet newly_enabled;
+    tracker.push("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("b"));
     tracker.pop("a");
     EXPECT_TRUE(tracker.is_enabled("a"));
@@ -264,7 +268,8 @@ TEST(BundleDfsTrackerTest, FiredConflictWithAnEnablerKeepsSuccessorDisabled)
     BundleDFSTracker<EventSet, decltype(bundles), decltype(successors), decltype(inhibitors)>
         tracker(roots, bundles, successors, inhibitors);
 
-    tracker.push("x");
+    EventSet newly_enabled;
+    tracker.push("x", newly_enabled);
     EXPECT_FALSE(tracker.is_enabled("a"));
     EXPECT_FALSE(tracker.is_enabled("e"));
     tracker.pop("x");
@@ -293,9 +298,11 @@ TEST(BundleDfsTrackerTest, PreviouslyInhibitedSuccessorStaysDisabledWhenEnablerF
     BundleDFSTracker<EventSet, decltype(bundles), decltype(successors), decltype(inhibitors)>
         tracker(roots, bundles, successors, inhibitors);
 
-    tracker.push("x");
+    EventSet newly_enabled;
+    tracker.push("x", newly_enabled);
     EXPECT_FALSE(tracker.is_enabled("e"));
-    EXPECT_TRUE(tracker.push("a").empty());
+    tracker.push("a", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_FALSE(tracker.is_enabled("e"));
     tracker.pop("a");
     tracker.pop("x");
@@ -321,9 +328,12 @@ TEST(BundleDfsTrackerTest, DoesNotReportAlreadyEnabledSuccessorAgain)
     BundleDFSTracker<EventSet, decltype(bundles), decltype(successors), decltype(inhibitors)>
         tracker(roots, bundles, successors, inhibitors);
 
-    EXPECT_EQ(tracker.push("a"), EventSet{"d"});
+    EventSet newly_enabled;
+    tracker.push("a", newly_enabled);
+    EXPECT_EQ(newly_enabled, EventSet{"d"});
     EXPECT_TRUE(tracker.is_enabled("d"));
-    EXPECT_TRUE(tracker.push("b").empty());
+    tracker.push("b", newly_enabled);
+    EXPECT_TRUE(newly_enabled.empty());
     EXPECT_TRUE(tracker.is_enabled("d"));
 
     tracker.pop("b");

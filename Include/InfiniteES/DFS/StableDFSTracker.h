@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "EveHorizonConcepts.h"
+#include "InfiniteES/DFS/concepts.h"
 
 /**
  * Dynamic stable-event-structure tracker for the infinite DFS explorer.
@@ -119,7 +119,7 @@ public:
                                    { return std::ranges::empty(set); });
     }
 
-    std::vector<Event> push(const Event &fired_event)
+    void push(const Event &fired_event, std::vector<Event> &newly_enabled)
     {
         auto &fired_state = ensure_state_registered(fired_event);
         assert(fired_state.is_enabled());
@@ -136,7 +136,8 @@ public:
             undo.touched_events.push_back(conflict);
         }
 
-        std::vector<Event> newly_enabled;
+        newly_enabled.clear();
+        
         for (const auto &successor : get_successors_(fired_event))
         {
             auto &state = ensure_state_registered(successor);
@@ -161,7 +162,6 @@ public:
         }
 
         undo_stack_.push_back(std::move(undo));
-        return newly_enabled;
     }
 
     void pop(const Event &fired_event)

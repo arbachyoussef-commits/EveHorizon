@@ -25,11 +25,10 @@ public:
         : Base(e, std::move(s), std::move(i)),
           get_causal_predecessors_(std::move(e)) {}
 
-    FireResult<Node> fire_and_propagate(const Node &fired_event)
+    std::vector<Node> fire_and_propagate(const Node &fired_event, std::vector<Node> &newly_enabled)
     {
-        auto newly_enabled = Base::fire_and_propagate(fired_event);
+        Base::fire_and_propagate(fired_event, newly_enabled);
 
-        auto predecessors = materialize_range(get_causal_predecessors_(fired_event));
-        return {std::move(predecessors), std::move(newly_enabled)};
+        return materialize_range(get_causal_predecessors_(fired_event));
     }
 };

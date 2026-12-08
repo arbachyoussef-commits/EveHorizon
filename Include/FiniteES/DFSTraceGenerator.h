@@ -3,7 +3,8 @@
 #include <functional>
 #include <coroutine>
 #include <vector>
-#include "EveHorizonConcepts.h"
+
+#include "FiniteES/concepts.h"
 #include "Util.h"
 
 template <typename Node>

@@ -179,3 +179,27 @@ TEST(PrimeKahnTraceExplorerTest, ComplexCausalityAndConflictProducesExpectedPose
 
     ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected) << "\nActual: " << posetsToString(posets);
 }
+
+TEST(PrimeKahnTraceExplorerTest, TransitiveCausalityProducesTransitivePosetOrder)
+{
+    const std::vector<std::string> events{"a", "b", "c"};
+    auto predecessors = [](const std::string &event) -> std::vector<std::string>
+    {
+        if (event == "b") return {"a"};
+        if (event == "c") return {"a", "b"};
+        return {};
+    };
+    auto conflicts = [](const std::string &) -> std::vector<std::string>
+    { return {}; };
+
+    auto tracker_factory = getPrimeKahnDFSTrackerFactory<true>(predecessors, conflicts);
+    auto engine = getDFSTraceGenFactory<true>(tracker_factory)(events);
+    auto generator = engine();
+
+    std::vector<Poset<std::string>> posets;
+    while (generator.next()) posets.push_back(generator.move_value());
+
+    const Poset<std::string> transitive_chain{
+        {"a", "b", "c"}, {{"a", "b"}, {"a", "c"}, {"b", "c"}}};
+    EXPECT_THAT(posets, testing::Contains(transitive_chain));
+}

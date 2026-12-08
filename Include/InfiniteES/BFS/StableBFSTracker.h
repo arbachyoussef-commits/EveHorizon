@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
-#include "EveHorizonConcepts.h"
+#include "InfiniteES/BFS/concepts.h"
 
 template <typename Event, class EnablingSetsGetter, class SuccessorGetter, class ConflictsGetter, bool TrackPredecessors = false>
     requires NestedEventRangeGetter<EnablingSetsGetter, Event> &&
@@ -16,7 +16,7 @@ template <typename Event, class EnablingSetsGetter, class SuccessorGetter, class
 class StableBFSTracker
 {
 public:
-    using PropagationResult = std::conditional_t<TrackPredecessors, FireResult<Event>, std::vector<Event>>;
+    using PredecessorResult = std::conditional_t<TrackPredecessors, std::vector<Event>, void>;
 
     struct EventState
     {
@@ -117,13 +117,13 @@ public:
      * Incremental Stable Step
      * Mutates local branch counters and removes elements aggressively.
      */
-    PropagationResult fire_and_propagate(const Event &firedEvent)
+    auto fire_and_propagate(const Event &firedEvent, std::vector<Event> &newly_enabled) -> PredecessorResult
     {
+        newly_enabled.clear();
         std::vector<Event> predecessors;
+
         if constexpr (TrackPredecessors)
             predecessors = get_satisfied_set_of(firedEvent);
-
-        std::vector<Event> newly_enabled;
 
         // 1. Clean up memory: The event has fired, drop it from the watcher
         active_watch_list_.erase(firedEvent);
@@ -158,8 +158,6 @@ public:
         }
 
         if constexpr (TrackPredecessors)
-            return {std::move(predecessors), std::move(newly_enabled)};
-        else
-            return newly_enabled;
+            return predecessors;
     }
 };

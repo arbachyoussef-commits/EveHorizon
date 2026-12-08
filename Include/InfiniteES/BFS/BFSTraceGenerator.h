@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "EveHorizonConcepts.h"
+#include "InfiniteES/BFS/concepts.h"
 #include "Util.h"
 
 namespace bfs_generator_detail
@@ -85,6 +85,7 @@ auto explore(InitialRoots initial_roots, Tracker initial_tracker)
 
     std::queue<Branch> branches;
     Output result;
+    std::vector<Event> newly_enabled; // Reused as tracker output across every branch.
 
     std::vector<Event> roots;
     for (auto &&root : initial_roots)
@@ -110,22 +111,18 @@ auto explore(InitialRoots initial_roots, Tracker initial_tracker)
         for (const auto &next_event : current.frontier)
         {
             Branch next{std::make_shared<PathNode<Event, TrackPredecessors>>(next_event, current.path_tail), {}, current.local_tracker};
-            std::vector<Event> newly_enabled;
 
             if constexpr (TrackPredecessors)
-            {
-                auto fire_result = next.local_tracker.fire_and_propagate(next_event);
-                next.path_tail->predecessors = std::move(fire_result.predecessors);
-                newly_enabled = std::move(fire_result.newly_enabled);
-            }
+                next.path_tail->predecessors = next.local_tracker.fire_and_propagate(next_event, newly_enabled);
             else
-                newly_enabled = next.local_tracker.fire_and_propagate(next_event);
+                next.local_tracker.fire_and_propagate(next_event, newly_enabled);
 
             for (const auto &candidate : current.frontier)
                 if (candidate != next_event && next.local_tracker.is_enabled(candidate))
                     next.frontier.push_back(candidate);
 
-            next.frontier.insert(next.frontier.end(), newly_enabled.begin(), newly_enabled.end());
+            next.frontier.insert(next.frontier.end(), std::make_move_iterator(newly_enabled.begin()), std::make_move_iterator(newly_enabled.end()));
+            
             branches.push(std::move(next));
         }
     }

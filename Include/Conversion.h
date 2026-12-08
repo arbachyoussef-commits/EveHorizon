@@ -6,7 +6,7 @@
 #include <array>
 #include <algorithm>
 #include <functional>
-#include "EveHorizonConcepts.h"
+#include "CommonConcepts.h"
 
 /**
  * Automatically wraps a Prime causality function into a Stable one.

@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <functional>
 #include <utility>
-#include "EveHorizonConcepts.h"
+#include "InfiniteES/BFS/concepts.h"
 
 template <typename Event, class PredecessorGetter, class SuccessorGetter, class ConflictsGetter>
     requires EventRangeGetter<PredecessorGetter, Event> &&
@@ -59,7 +59,7 @@ private:
 
 public:
     /**
-     * Constructor for the FlowBFSTracker.
+     * Constructor for the llowinfinite_es::bfs::BlSTracker.
      * @param predecessor_getter A callable that retrieves the predecessors for a given event. It must return the exact same predecessors for an event (in the same order) if it is called multiple times, as the tracker relies on the order to update missing counts correctly.
      * @param successores_getter A callable that retrieves the successors for a given event.
      * @param conflicts_getter A callable that retrieves the conflicts for a given event.
@@ -89,9 +89,9 @@ public:
      * Incremental Stable Step
      * Mutates local branch counters and removes elements aggressively.
      */
-    std::vector<Event> fire_and_propagate(const Event &firedEvent)
+    void fire_and_propagate(const Event &firedEvent, std::vector<Event> &newly_enabled)
     {
-        std::vector<Event> newly_enabled;
+        newly_enabled.clear();
 
         // 1. Clean up memory: The event has fired, drop it from the watcher
         active_watch_list_.erase(firedEvent);
@@ -134,6 +134,5 @@ public:
                 newly_enabled.push_back(succ);
         }
 
-        return newly_enabled;
     }
 };
