@@ -35,7 +35,7 @@ struct PathNode
      * Walks backward up the smart pointer tree links and flattens
      * the trace into the caller's pre-allocated memory buffer.
      */
-    void flatten_to(std::vector<Node> &dest_buffer) const
+    void flatten_to(std::vector<Node> &dest_buffer, const auto &)
     {
         dest_buffer.clear();
 
@@ -47,6 +47,28 @@ struct PathNode
 
         // 2. Reverse the array in-place to restore correct forward chronological order
         std::ranges::reverse(dest_buffer);
+    }
+
+    void flatten_to(Poset<Node> &poset, const auto &tracker)
+    {
+        poset.clear();
+        auto events = std::move(poset).events();
+        auto order = std::move(poset).order();
+
+        std::vector<Node> predecessors;
+        // 1. Walk backward up the pointer chain
+        for (const PathNode *curr = this; curr != nullptr; curr = curr->parent.get())
+        {
+            events.push_back(curr->event);
+
+            predecessors.clear();
+            tracker.poset_predecessors(curr->event, predecessors);
+
+            for (const auto &pred : predecessors)
+                order.push_back({pred, curr->event});
+        }
+
+        poset = Poset<Node>(std::move(events), std::move(order));
     }
 };
 
@@ -61,13 +83,14 @@ struct DFSBranchFrame
     bool has_yielded = false;      // Ensures each prefix is emitted once per DFS frame
 };
 
-template <typename EventSet, typename TrackerFactory, typename LimitPredicate>
+template <typename EventSet, typename TrackerFactory, typename LimitPredicate, bool TrackPredecessors = false>
     requires GenerativeDFSTrackerFactory<TrackerFactory, EventSet> &&
              TraceLimitPredicate<LimitPredicate, std::vector<std::ranges::range_value_t<EventSet>>>
 class DFSTraceGenEngine
 {
 public:
     using Node = std::ranges::range_value_t<EventSet>;
+    using YieldType = std::conditional_t<TrackPredecessors, Poset<Node>, std::vector<Node>>;
 
 private:
     using Tracker = std::invoke_result_t<TrackerFactory, const EventSet &>;
@@ -167,17 +190,20 @@ public:
     {
     }
 
+
     /**
      * Clean, Parameterless Lvalue Execution Loop
      */
-    TraceGenerator<Node> operator()() &
+    Generator<YieldType> operator()() &
     {
-        std::vector<Node> shared_yield_buffer;
-        shared_yield_buffer.reserve(256);
+        YieldType shared_yield_buffer;
 
         std::vector<DFSBranchFrame<Node>> execution_stack;
         std::vector<Node> master_frontier_buffer;
         master_frontier_buffer.reserve(1024);
+
+        if constexpr (!TrackPredecessors)
+            shared_yield_buffer.reserve(256);
 
         bootstrap_initial_state(master_frontier_buffer, execution_stack);
 
@@ -189,12 +215,19 @@ public:
             {
                 // Flatten structural tree pointers into our reusable trace scratchpad.
                 if (current_frame.path_tail)
-                    current_frame.path_tail->flatten_to(shared_yield_buffer);
+                    current_frame.path_tail->flatten_to(shared_yield_buffer, tracker_);
                 else
                     shared_yield_buffer.clear();
 
                 // A matching prefix is pruned before it is yielded or expanded.
-                if (limit_predicate_(shared_yield_buffer))
+                const bool should_prune = [&]
+                {
+                    if constexpr (TrackPredecessors)
+                        return limit_predicate_(shared_yield_buffer.events());
+                    else
+                        return limit_predicate_(shared_yield_buffer);
+                }();
+                if (should_prune)
                 {
                     backtrack_current_frame(master_frontier_buffer, execution_stack);
                     continue;
@@ -236,11 +269,11 @@ public:
 template <typename EventSet, typename TrackerFactory, typename LimitPredicate>
     requires GenerativeDFSTrackerFactory<TrackerFactory, EventSet> &&
              TraceLimitPredicate<LimitPredicate, std::vector<std::ranges::range_value_t<EventSet>>>
-auto getDFSTraceGenFactory(TrackerFactory trackerFactory, LimitPredicate limitPredicate)
+auto getInfiniteDFSTraceGenFactory(TrackerFactory trackerFactory, LimitPredicate limitPredicate)
 {
     return [trackerFactory, limitPredicate](auto &&initialRoots)
     {
-        return DFSTraceGenEngine<EventSet, TrackerFactory, LimitPredicate>(
+        return DFSTraceGenEngine<EventSet, TrackerFactory, LimitPredicate, false>(
             std::forward<decltype(initialRoots)>(initialRoots),
             trackerFactory,
             limitPredicate);

@@ -32,3 +32,21 @@ public:
         return materialize_range(get_causal_predecessors_(fired_event));
     }
 };
+
+template <typename Event, class PredecessorGetter, class SuccessorGetter, class InhibitedGetter>
+using PrimeBFSPosetTracker =
+    PrimePosetBFSTracker<Event, PredecessorGetter, SuccessorGetter, InhibitedGetter>;
+
+template <typename Event, class PredecessorGetter, class SuccessorGetter, class InhibitedGetter>
+auto getPrimeBFSPosetTrackerFactory(PredecessorGetter predecessors,
+                                    SuccessorGetter successors,
+                                    InhibitedGetter inhibitors)
+{
+    return [predecessors = std::move(predecessors),
+            successors = std::move(successors),
+            inhibitors = std::move(inhibitors)]
+    {
+        return PrimeBFSPosetTracker<Event, PredecessorGetter, SuccessorGetter, InhibitedGetter>(
+            predecessors, successors, inhibitors);
+    };
+}

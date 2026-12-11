@@ -35,6 +35,7 @@ class PrimeKahnDFSTracker
         }
     };
 
+protected:
     std::unordered_map<Event, NodeState> registry;
     ConflictGetter get_conflicts;
     PredecessorGetter get_predecessors;
@@ -110,10 +111,6 @@ public:
         state.fired = false;
     }
 
-    auto poset_predecessors(const Event &e) const
-    {
-        return get_predecessors(e);
-    }
 };
 
 template <bool TrackPredecessors = false, class PredecessorGetter, class ConflictGetter>

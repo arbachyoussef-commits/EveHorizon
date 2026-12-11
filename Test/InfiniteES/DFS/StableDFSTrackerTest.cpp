@@ -56,7 +56,7 @@ protected:
     template <typename Limiter>
     std::vector<Trace> generate_traces(Limiter limiter) const
     {
-        auto make_engine = getDFSTraceGenFactory<EventSet>(tracker_factory(), std::move(limiter));
+        auto make_engine = getInfiniteDFSTraceGenFactory<EventSet>(tracker_factory(), std::move(limiter));
         auto engine = make_engine(initial_roots);
         auto generator = engine();
 
@@ -245,7 +245,7 @@ TEST_F(StableDfsTraceExplorerTest, DoesNotDuplicateTraceForAlreadyEnabledSuccess
         return {};
     };
     auto tracker_factory = getStableDFSTrackerFactory<EventSet>(enablers, successors, conflicts);
-    auto make_engine = getDFSTraceGenFactory<EventSet>(tracker_factory, NeverPruneTrace{});
+    auto make_engine = getInfiniteDFSTraceGenFactory<EventSet>(tracker_factory, NeverPruneTrace{});
     auto engine = make_engine(EventSet{"a", "b", "c"});
     auto generator = engine();
 

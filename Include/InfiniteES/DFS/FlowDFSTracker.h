@@ -61,7 +61,10 @@ private:
         std::vector<Event> touched_events;
     };
 
+protected:
     PredecessorGetter get_predecessors_;
+
+private:
     SuccessorGetter get_successors_;
     ConflictGetter get_conflicts_;
     std::unordered_map<Event, EventState> states_;
@@ -208,6 +211,7 @@ public:
         for (const auto &event : undo.touched_events)
             garbage_collect_if_idle(event);
     }
+
 };
 
 template <typename EventSet, typename PredecessorGetter, typename SuccessorGetter, typename ConflictGetter>

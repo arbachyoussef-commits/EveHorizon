@@ -6,19 +6,21 @@ Designed specifically for massive event volumes and robust integration into broa
 Distributed and concurrent systems often generate vast state spaces where the order and legitimacy of execution are difficult to verify. EveHorizon is built around a singular metaphor: the Horizon represents the precise boundary of events sitting on the threshold of execution. By tracking and managing this local wavefront, EveHorizon explores complex event structures without drowning in global state graphs.
 The design philosophy of EveHorizon is built upon four fundamental architectural choices:
 ## 1. Three Trace-Generation Models
-EveHorizon provides three coroutine-based generators. Each can yield prefixes on demand; finite DFS and infinite hybrid BFS can also yield posets. The generators differ in the structure they expect, traversal order, and how they maintain search state.
+EveHorizon provides three coroutine-based generators. Each can yield prefixes on demand and each has an explicit poset-generation entry point. The generators differ in the structure they expect, traversal order, and how they maintain search state.
 
 | Generator | Intended input | Traversal order | Search state | Useful properties and trade-offs |
 | --- | --- | --- | --- | --- |
-| **Finite ES: Kahn-style DFS** (`Include/FiniteES/DFSTraceGenerator.h`) | A supplied, complete finite event range | Depth first; emits a prefix before exploring its extensions | One tracker is updated with `push`/`pop`; enabled candidates are selected from the supplied events at each prefix | In trace mode, `TraceResult` reports whether each prefix is maximal. With predecessor tracking enabled, the same DFS can emit `Poset<Event>` values. It does not avoid the potentially exponential number of traces. |
-| **Infinite ES: hybrid BFS** (`Include/InfiniteES/BFS/BFSTraceGenerator.h`) | Initial roots and a BFS tracker that discovers successors as events fire | Breadth first by trace length | Queue of branch states; each queued branch carries a copied tracker and its local frontier | Emits traces or posets, visiting shorter prefixes before longer ones. With finite branching, it will not spend all its time down one infinite branch. Memory can grow with the breadth of the explored levels and the size of copied tracker states. |
-| **Infinite ES: generative DFS** (`Include/InfiniteES/DFS/DFSTraceGenerator.h`) | Initial roots, a generative DFS tracker, and a trace-limit predicate | Depth first; explores a branch before its siblings | One tracker is advanced and rolled back with `push`/`pop`; successors are discovered as the search proceeds | Uses a stack and branch-local frontier segments rather than a queue of all waiting branches. A matching limit predicate prunes that prefix and its descendants. `NeverPruneTrace{}` is available for explicitly unbounded traversal; DFS may follow an infinite branch indefinitely, so it does not provide BFS's fairness. |
+| **Finite ES: Kahn-style DFS** (`Include/FiniteES/DFS/DFSTraceGenerator.h`) | A supplied, complete finite event range | Depth first; emits a prefix before exploring its extensions | One tracker is updated with `push`/`pop`; enabled candidates are selected from the supplied events at each prefix | `getFiniteDFSTraceGenFactory` emits `TraceResult` values; `getFiniteDFSPosetGenFactory` emits `Poset<Event>` values. It does not avoid the potentially exponential number of traces. |
+| **Infinite ES: hybrid BFS** (`Include/InfiniteES/BFS/BFSTraceGenerator.h`) | Initial roots and a BFS tracker that discovers successors as events fire | Breadth first by trace length | Queue of branch states; each queued branch carries a copied tracker and its local frontier | `getInfiniteBFSTraceGenFactory` emits traces; `getInfiniteBFSPosetGenFactory` emits posets. With finite branching, it will not spend all its time down one infinite branch. Memory can grow with the breadth of the explored levels and the size of copied tracker states. |
+| **Infinite ES: generative DFS** (`Include/InfiniteES/DFS/DFSTraceGenerator.h`) | Initial roots, a generative DFS tracker, and a trace-limit predicate | Depth first; explores a branch before its siblings | One tracker is advanced and rolled back with `push`/`pop`; successors are discovered as the search proceeds | `getInfiniteDFSTraceGenFactory` emits event sequences; `getInfiniteDFSPosetGenFactory` emits posets. A matching limit predicate prunes that prefix and its descendants. `NeverPruneTrace{}` is available for explicitly unbounded traversal; DFS may follow an infinite branch indefinitely, so it does not provide BFS's fairness. |
 
-The finite and infinite names describe the intended model/input, not a guarantee that exploration terminates. A finite event structure can still have an exponentially large set of traces. The finite generator receives the complete event range and can report maximality in trace mode; poset mode yields the event set and order relation instead. The two infinite generators start from roots and obtain newly enabled events incrementally, without a maximality flag.
+Trace and poset generation use separate named APIs throughout. The finite generator receives the complete event range and can report maximality in trace mode; poset mode yields the event set and order relation instead. The infinite generators start from roots and obtain newly enabled events incrementally, without a maximality flag. The finite and infinite names describe the intended model/input, not a guarantee that exploration terminates.
+
+Poset tracker types, factories, and generator entry points live in a `posets/` subdirectory for each traversal: `InfiniteES/BFS/posets`, `InfiniteES/DFS/posets`, and `FiniteES/DFS/posets`. Each contains a `PosetTrackers.h` aggregator and a dedicated tracker header per supported ES type. These types are aliases or thin adapters over the trace tracker implementations, so enablement and backtracking logic stays shared.
 
 Choose **finite Kahn-style DFS** when the event set is known and finite and maximal-trace information is useful. Choose **infinite BFS** when reaching prefixes in increasing length matters and the frontier can fit in memory. Choose **infinite DFS** when exploring deeply with lower queue pressure is preferable and the model or a trace limiter gives adequate control over long or infinite branches. Performance depends on the event structure, tracker, and branching pattern; these trade-offs should be measured on representative workloads.
 
-For infinite BFS over bundle-based structures, `BundleBFSTracker` handles ordinary Bundle ES semantics, where members of an enabling bundle are pairwise conflicting. `DualBFSTracker` reuses the same tracker implementation with bundle counting enabled: compatible members may both occur, but they satisfy their shared bundle condition only once. Both trackers generate traces through `exploreInfiniteHybridBFS`.
+For infinite BFS over bundle-based structures, `BundleBFSTracker` handles ordinary Bundle ES semantics, where members of an enabling bundle are pairwise conflicting. `DualBFSTracker` reuses the same tracker implementation with bundle counting enabled: compatible members may both occur, but they satisfy their shared bundle condition only once. Both trackers generate traces through `getInfiniteBFSTraceGenFactory`.
 
 ## Configuration Generation from Traces
 `Include/TraceBasedConfigGenEngine.h` provides `TraceBasedConfigGenEngine` and `getTraceBasedConfigGenFactory` for lazily generating configurations from a trace generator. The engine converts each yielded event sequence into an unordered event set and retains a compact 128-bit fingerprint to suppress duplicate outputs from different linearizations. This reduces deduplication memory to a fixed-size fingerprint per emitted set instead of retaining every full set.
@@ -26,7 +28,7 @@ For infinite BFS over bundle-based structures, `BundleBFSTracker` handles ordina
 The factory defaults to `AutomaticTraceAdapter`, which recognizes finite `TraceResult` values with a `.path` and infinite generators that expose `get_value()` directly. `FiniteTraceAdapter{}` and `EventSequenceTraceAdapter{}` are available when an explicit adapter is useful. The factory may return either a trace engine callable with `operator()`, or a trace generator directly. For example, with a finite trace factory:
 
 ```cpp
-auto trace_factory = getDFSTraceGenFactory(tracker_factory);
+auto trace_factory = getFiniteDFSTraceGenFactory(tracker_factory);
 auto config_factory = getTraceBasedConfigGenFactory(trace_factory);
 
 auto config_engine = config_factory(events);
@@ -41,18 +43,16 @@ while (configurations.next())
 The generated configuration does not include a maximality flag. Fingerprint-based deduplication is probabilistic: a collision, while unlikely with the 128-bit fingerprint, can cause a distinct configuration to be suppressed. This is a trace-based adapter: it still explores every source trace, then deduplicates the resulting sets. It does not save work by merging search states that have the same event set. This distinction matters for order-sensitive structures such as Extended Bundle ESs, where histories with the same events may have different future behavior. Use the output as a collection of likely unique event sets; do not infer that one set determines every reachable extension or maximality property.
 
 ## 2. Infinite ES BFS Poset Generation
-The hybrid BFS engine can emit a `Poset<Event>` for every reachable trace prefix, in addition to emitting event sequences. Include `InfiniteES/BFS/posets/BFSPosetGenerator.h` and the header for the chosen tracker, then call `exploreInfiniteHybridBFSPosets` with the initial roots and a BFS poset tracker:
+The hybrid BFS engine can emit a `Poset<Event>` for every reachable trace prefix, in addition to emitting event sequences. Include `InfiniteES/BFS/posets/BFSPosetGenerator.h` and the header for the chosen tracker, then call `getInfiniteBFSPosetGenFactory` with the initial roots and a BFS poset tracker:
 
 ```cpp
-using Tracker = PrimePosetBFSTracker<
-    Event,
-    decltype(get_predecessors),
-    decltype(get_successors),
-    decltype(get_conflicts)>;
+auto tracker_factory = getPrimeBFSPosetTrackerFactory<Event>(
+    get_predecessors, get_successors, get_conflicts);
 
-auto generator = exploreInfiniteHybridBFSPosets(
+auto engine = getInfiniteBFSPosetGenFactory(
     initial_roots,
-    Tracker(get_predecessors, get_successors, get_conflicts));
+    tracker_factory());
+auto generator = engine();
 
 while (generator.next())
 {
@@ -67,8 +67,9 @@ The way a tracker determines predecessor candidates depends on the event-structu
 
 | Event structure | BFS poset tracker | How it obtains predecessor candidates |
 | --- | --- | --- |
-| Prime | `PrimePosetBFSTracker` | Returns all declared causal predecessors. The causal relation is fixed, so no run-specific predecessor history is needed. |
+| Prime | `PrimeBFSPosetTracker` | Returns all declared causal predecessors. The causal relation is fixed, so no run-specific predecessor history is needed. |
 | Bundle | `BundleBFSPosetTracker` | By default, tracks which bundle members actually fired and returns those witnesses. `ReturnCandidates` instead returns every member of the fired event's enabling bundles and all events it inhibits; projection filters candidates absent from the run. |
+| Extended Bundle | `ExtendedBundleBFSPosetTracker` | Uses the bundle predecessor policy and includes inhibitor candidates for asymmetric conflicts. |
 | Stable | `StableBFSPosetTracker` | Tracks enabling progress per alternative history. When the event fires, it returns the complete enabling set that was satisfied for that run; this preserves which history enabled it. |
 | Flow | `FlowBFSPosetTracker` | Returns all declared causal predecessors, as for prime ESs. Flow enabling can allow some of them to remain unfired, so projection removes those absent from the run. |
 | Dual (bundle-based) | Not provided | Dual ESs admit multiple possible definitions of their associated posets. Without a selected definition, there is no single predecessor relation for a tracker to emit. `DualBFSTracker` supports trace generation only. |
@@ -90,17 +91,38 @@ Different traces can produce the same poset. To filter repeated outputs, wrap th
 
 ```cpp
 auto unique_posets = uniqueGenerator(
-    exploreInfiniteHybridBFSPosets(initial_roots, tracker));
+    getInfiniteBFSPosetGenFactory(initial_roots, tracker)());
 ```
 
 The wrapper stores result hashes rather than full posets, reducing memory use. Hash collisions can cause distinct results to be treated as duplicates.
 
-## 3. Finite ES DFS Poset Generation and Validation
-Finite DFS can emit a poset for each trace prefix. Enable predecessor-aware tracking in the tracker factory and select poset output in `getDFSTraceGenFactory`:
+## 3. Infinite ES DFS Poset Generation
+
+Infinite DFS uses a named poset generator factory and dedicated poset tracker factory. Include the DFS poset headers and choose the tracker factory for the ES type:
 
 ```cpp
-auto tracker_factory = getPrimeKahnDFSTrackerFactory<true>(get_predecessors, get_conflicts);
-auto poset_generator_factory = getDFSTraceGenFactory<true>(tracker_factory);
+auto tracker_factory = getPrimeDFSPosetTrackerFactory<EventSet>(
+    get_predecessors, get_successors, get_conflicts);
+auto poset_factory = getInfiniteDFSPosetGenFactory<EventSet>(
+    tracker_factory, NeverPruneTrace{});
+auto engine = poset_factory(initial_roots);
+auto generator = engine();
+
+while (generator.next())
+{
+    const Poset<Event> &poset = generator.get_value();
+    // Consume poset.events() and poset.order().
+}
+```
+
+The generator queries each event's `poset_predecessors` from the current DFS tracker state while building the poset. The tracker chooses the appropriate predecessor semantics for its ES type; Stable trackers retain the selected enabling history, while Prime and Flow trackers return their static causal predecessors. Bundle trackers return bundle and inhibitor candidates for projection.
+
+## 4. Finite ES DFS Poset Generation and Validation
+Finite DFS can emit a poset for each trace prefix. Use the event-structure-specific poset tracker factory and the dedicated poset generator factory:
+
+```cpp
+auto tracker_factory = getPrimeKahnDFSPosetTrackerFactory(get_predecessors, get_conflicts);
+auto poset_generator_factory = getFiniteDFSPosetGenFactory(tracker_factory);
 auto engine = poset_generator_factory(events);
 auto generator = engine();
 
@@ -111,24 +133,24 @@ while (generator.next())
 }
 ```
 
-`getDFSTraceGenFactory<true>` yields `Poset<Event>` values instead of `TraceResult<Event>`. The tracker supplies the predecessor candidates for each fired event; the generator builds the order relation and projects it onto the events in the current prefix. As with the BFS poset generator, it does not compute reflexive or transitive closure. Different traces may yield the same poset.
+`getFiniteDFSPosetGenFactory` yields `Poset<Event>` values. The tracker supplies the predecessor candidates for each fired event; the generator builds the order relation and projects it onto the events in the current prefix. As with the BFS poset generator, it does not compute reflexive or transitive closure. Different traces may yield the same poset.
 
 The finite tracker factories expose predecessor information in ways suited to each ES type:
 
 | Event structure | Tracker factory | Predecessor information |
 | --- | --- | --- |
-| Prime | `getPrimeKahnDFSTrackerFactory<true>` | Returns the declared causal predecessors. |
-| Stable | `getStableKahnDFSTrackerFactory<true>` | Tracks the satisfied enabling history and returns that history's events. |
-| Bundle | `getBundleKahnDFSTrackerFactory` | Returns members of the event's enabling bundles and applicable inhibitor events; projection keeps the ones present in the prefix. |
-| Flow | `getFlowKahnDFSTrackerFactory` | Returns the declared causal predecessors; projection removes those absent from the prefix. |
+| Prime | `getPrimeKahnDFSPosetTrackerFactory` | Returns the declared causal predecessors. |
+| Stable | `getStableKahnDFSPosetTrackerFactory` | Tracks the satisfied enabling history and returns that history's events. |
+| Bundle | `getBundleKahnDFSPosetTrackerFactory` | Returns members of the event's enabling bundles and applicable inhibitor events; projection keeps the ones present in the prefix. |
+| Flow | `getFlowKahnDFSPosetTrackerFactory` | Returns the declared causal predecessors; projection removes those absent from the prefix. |
 
 For Prime and Flow, the causal relation is static, so no run-specific predecessor history is needed. Stable must track which enabling set became satisfied. Bundle can return all bundle members and let projection filter absent events; it also provides inhibitor candidates for asymmetric conflict order.
 
-`isPoset` in `Include/FiniteES/PosetChecker.h` checks a candidate against the posets generated by a finite DFS factory. Pass a factory configured for the event-structure type and with poset output enabled:
+`isPoset` in `Include/FiniteES/DFS/posets/PosetChecker.h` checks a candidate against the posets generated by a finite DFS factory. Pass a factory configured for the event-structure type and with poset output enabled:
 
 ```cpp
-auto tracker_factory = getPrimeKahnDFSTrackerFactory<true>(get_predecessors, get_conflicts);
-auto poset_generator_factory = getDFSTraceGenFactory<true>(tracker_factory);
+auto tracker_factory = getPrimeKahnDFSPosetTrackerFactory(get_predecessors, get_conflicts);
+auto poset_generator_factory = getFiniteDFSPosetGenFactory(tracker_factory);
 auto check = isPoset(candidate, poset_generator_factory);
 
 if (check)

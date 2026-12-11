@@ -27,8 +27,9 @@ TEST(DualESBFSTrackerTest, CompatibleBundleMembersDoNotSatisfyTwoConditions)
     };
 
     using Tracker = DualBFSTracker<std::string, decltype(bundles), decltype(successors), decltype(no_inhibition)>;
-    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"a", "b", "x"},
-                                               Tracker(bundles, successors, no_inhibition));
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<std::string>{"a", "b", "x"},
+                                                Tracker(bundles, successors, no_inhibition));
+    auto generator = engine();
     std::vector<std::vector<std::string>> traces;
     while (generator.next()) traces.push_back(generator.get_value());
 

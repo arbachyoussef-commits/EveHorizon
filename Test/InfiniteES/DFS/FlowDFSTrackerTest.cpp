@@ -50,7 +50,7 @@ protected:
     template <typename Limiter>
     std::vector<Trace> generate_traces(Limiter limiter) const
     {
-        auto make_engine = getDFSTraceGenFactory<EventSet>(tracker_factory(), std::move(limiter));
+        auto make_engine = getInfiniteDFSTraceGenFactory<EventSet>(tracker_factory(), std::move(limiter));
         auto engine = make_engine(initial_roots);
         auto generator = engine();
 

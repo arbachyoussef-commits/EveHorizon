@@ -43,7 +43,7 @@ TEST(TraceBasedConfigGenEngineTest, AdaptsInfiniteBfsTraceSequences)
     Tracker tracker(get_enabling_sets, get_successors, get_conflicts);
     auto traceFactory = [tracker](const EventSet &initialRoots)
     {
-        return exploreInfiniteHybridBFS(initialRoots, tracker);
+        return getInfiniteBFSTraceGenFactory(initialRoots, tracker);
     };
     auto configurationFactory = getTraceBasedConfigGenFactory(traceFactory);
     auto engine = configurationFactory(roots);

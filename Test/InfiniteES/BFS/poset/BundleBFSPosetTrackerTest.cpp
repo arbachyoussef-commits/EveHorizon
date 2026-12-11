@@ -4,6 +4,7 @@
 #include <vector>
 #include "InfiniteES/BFS/posets/BFSPosetGenerator.h"
 #include "InfiniteES/BFS/posets/BundleBFSPosetTracker.h"
+#include "InfiniteES/BFS/posets/ExtendedBundleBFSPosetTracker.h"
 #include "../BFSTraceOrderAssertions.h"
 
 using namespace testing;
@@ -359,8 +360,11 @@ TEST(BundleBFSPosetTrackerTest, TrackFiredPolicyProducesExpectedBundlePosets)
         return {};
     };
 
-    BundleBFSPosetTracker<std::string, decltype(get_bundles), decltype(get_successors), decltype(get_conflicts)> tracker(get_bundles, get_successors, get_conflicts);
-    auto generator = exploreInfiniteHybridBFSPosets(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto tracker_factory = getBundleBFSPosetTrackerFactory<std::string>(
+        get_bundles, get_successors, get_conflicts);
+    auto tracker = tracker_factory();
+    auto engine = getInfiniteBFSPosetGenFactory(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto generator = engine();
 
     std::vector<Poset<std::string>> posets;
     while (generator.next())
@@ -407,11 +411,13 @@ TEST(BundleBFSPosetTrackerTest, ReturnCandidatesPolicyProducesExpectedBundlePose
         if (n == "e3") return {"e2"};
         return {};
     };
-    using Tracker = BundleBFSPosetTracker<std::string, decltype(get_bundles),
-        decltype(get_successors), decltype(get_conflicts), BundleBFSPredecessorPolicy::ReturnCandidates>;
-    auto generator = exploreInfiniteHybridBFSPosets(
+    auto tracker_factory = getBundleBFSPosetTrackerFactory<std::string,
+        decltype(get_bundles), decltype(get_successors), decltype(get_conflicts),
+        BundleBFSPredecessorPolicy::ReturnCandidates>(get_bundles, get_successors, get_conflicts);
+    auto engine = getInfiniteBFSPosetGenFactory(
         std::vector<std::string>{"e1", "e2", "e3"},
-        Tracker(get_bundles, get_successors, get_conflicts));
+        tracker_factory());
+    auto generator = engine();
     std::vector<Poset<std::string>> posets;
     while (generator.next()) posets.push_back(generator.get_value());
 
@@ -446,7 +452,8 @@ TEST(BundleBFSPosetTrackerTest, DoesNotDuplicatePosetWhenAlreadyEnabledSuccessor
         return {};
     };
     using Tracker = BundleBFSPosetTracker<std::string, decltype(bundles), decltype(successors), decltype(no_conf)>;
-    auto generator = exploreInfiniteHybridBFSPosets(std::vector<std::string>{"a", "c"}, Tracker(bundles, successors, no_conf));
+    auto engine = getInfiniteBFSPosetGenFactory(std::vector<std::string>{"a", "c"}, Tracker(bundles, successors, no_conf));
+    auto generator = engine();
 
     std::vector<Poset<std::string>> posets;
     while (generator.next()) posets.push_back(generator.get_value());
@@ -515,8 +522,11 @@ TEST(BundleBFSPosetTrackerTest, ProducesExpectedExtendedBundleTraces)
         {{"e2", "e3", "e4"}, {{"e2", "e4"}}},   //e3,e2,e4 trace
     };
 
-    BundleBFSPosetTracker<std::string, decltype(get_bundles), decltype(get_successors), decltype(get_inhibited_by)> tracker(get_bundles, get_successors, get_inhibited_by);
-    auto generator = exploreInfiniteHybridBFSPosets(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto tracker_factory = getExtendedBundleBFSPosetTrackerFactory<std::string>(
+        get_bundles, get_successors, get_inhibited_by);
+    auto tracker = tracker_factory();
+    auto engine = getInfiniteBFSPosetGenFactory(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto generator = engine();
 
     std::vector<Poset<std::string>> posets;
     while (generator.next())

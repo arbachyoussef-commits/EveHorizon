@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 #include <array>
-#include "FiniteES/DFSTraceGenerator.h"
-#include "FiniteES/BundleKahnDFSTracker.h"
+#include "FiniteES/DFS/DFSTraceGenerator.h"
+#include "FiniteES/DFS/BundleKahnDFSTracker.h"
 
 using testing::UnorderedElementsAreArray;
 
@@ -225,7 +225,7 @@ TEST(BundleTraceExplorerTest, ProducesExpectedBundleTraces)
     };
 
     auto trackerFactory = getBundleKahnDFSTrackerFactory(get_bundles, get_conflicts);
-    auto engine = getDFSTraceGenFactory(trackerFactory)(events);
+    auto engine = getFiniteDFSTraceGenFactory(trackerFactory)(events);
     auto generator = engine();
 
     std::vector<std::vector<std::string>> maximalTraces, traces;
@@ -259,56 +259,4 @@ TEST(BundleTraceExplorerTest, ProducesExpectedBundleTraces)
     };
 
     ASSERT_THAT(maximalTraces, UnorderedElementsAreArray(expectedMaximal));
-}
-
-TEST(BundleTraceExplorerTest, ProducesExpectedBundlePosets)
-{
-    std::vector<std::string> events = {"e1", "e2", "e3", "e4"};
-
-    auto get_bundles = [](const std::string &n) -> std::vector<std::vector<std::string>>
-    {
-        if (n == "e4")
-        {
-            return {
-                {"e1", "e2"},
-                {"e3", "e2"}};
-        }
-        return {};
-    };
-
-    auto get_conflicts = [](const std::string &n) -> std::vector<std::string>
-    {
-        if (n == "e1")
-            return {"e2"};
-        if (n == "e2")
-            return {"e1", "e3"};
-        if (n == "e3")
-            return {"e2"};
-        return {};
-    };
-
-    auto trackerFactory = getBundleKahnDFSTrackerFactory(get_bundles, get_conflicts);
-    auto engine = getDFSTraceGenFactory<true>(trackerFactory)(events);
-    auto generator = engine();
-
-    std::vector<Poset<std::string>> posets;
-    while (generator.next())
-    {
-        auto result = generator.move_value();
-        posets.push_back(result);
-    }
-
-    auto expected = std::vector<Poset<std::string>>{
-        {},
-        {{"e1"},{}},
-        {{"e3"},{}},
-        {{"e2"},{}},
-        {{"e1", "e3"},{}},
-        {{"e1", "e3"},{}},  // trace e3,e1
-        {{"e2", "e4"},{{"e2", "e4"}}},
-        {{"e1", "e3", "e4"},{{"e1", "e4"}, {"e3", "e4"}}},
-        {{"e1", "e3", "e4"},{{"e1", "e4"}, {"e3", "e4"}}}   // trace e3,e1,e4
-    };
-    ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected)
-        << "\nActual: " << posetsToString(posets);
 }

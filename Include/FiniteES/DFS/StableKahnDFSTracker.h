@@ -4,7 +4,7 @@
 #include <vector>
 #include <memory>
 #include <functional>
-#include "FiniteES/concepts.h"
+#include "FiniteES/DFS/concepts.h"
 
 template<bool TrackPredecessors_>
 struct EnablingSetMetadata
@@ -164,23 +164,23 @@ public:
         }
         s.fired = false;
     }
-    
+
     auto poset_predecessors(const Event &e) const requires TrackPredecessors
     {
-        auto & state = registry.at(e);
+        const auto &state = registry.at(e);
         if (!state.fired)
-            throw std::runtime_error("Event is not fired"); // No enabling set satisfied, no predecessors to return
-        
-        auto idx = state.satisfied_sets.front(); // If more than one enabling set is satisfied (which shall not be the case for stable structures), consider the first satisfied set index
-        
-        // Return the target of that enabling set as the predecessor
-        for (auto idex_wrt_target = all_sets[idx].set_index_wrt_target; const auto &set : get_enablers(e))
+            throw std::runtime_error("Event is not fired");
+
+        const auto set_index = state.satisfied_sets.front();
+        auto enabling_set_index = all_sets[set_index].set_index_wrt_target;
+        for (const auto &enabling_set : get_enablers(e))
         {
-            if (idex_wrt_target-- == 0)
-                return materialize_range(set);
+            if (enabling_set_index-- == 0)
+                return materialize_range(enabling_set);
         }
-        throw std::runtime_error("The enabling set index is out of bounds. get_enablers might be returning different results upon each call"); // Should not reach here if the enabling sets are consistent
+        throw std::runtime_error("The enabling set index is out of bounds. get_enablers might be returning different results upon each call");
     }
+
 };
 
 template<bool TrackPredecessors = false, class EnablersGetter, class ConflictGetter>

@@ -88,9 +88,10 @@ TEST(PrimeBFSPosetTrackerTest, GeneratesCausalityPosetsForEachBFSRun)
         return {};
     };
 
-    using Tracker = PrimePosetBFSTracker<std::string, decltype(predecessors), decltype(successors), decltype(inhibited)>;
-    auto generator = exploreInfiniteHybridBFSPosets(std::vector<std::string>{"e1", "e2", "e4"},
-                                                     Tracker(predecessors, successors, inhibited));
+    auto tracker_factory = getPrimeBFSPosetTrackerFactory<std::string>(predecessors, successors, inhibited);
+    auto engine = getInfiniteBFSPosetGenFactory(std::vector<std::string>{"e1", "e2", "e4"},
+                                                  tracker_factory());
+    auto generator = engine();
 
     std::vector<Poset<std::string>> posets;
     while (generator.next()) posets.push_back(generator.get_value());
@@ -130,10 +131,10 @@ TEST(PrimeBFSPosetTrackerTest, TransitiveCausalityProducesTransitivePosetOrder)
     auto inhibited = [](const std::string &) -> std::vector<std::string>
     { return {}; };
 
-    using Tracker = PrimePosetBFSTracker<std::string, decltype(predecessors),
-        decltype(successors), decltype(inhibited)>;
-    auto generator = exploreInfiniteHybridBFSPosets(
-        std::vector<std::string>{"a"}, Tracker(predecessors, successors, inhibited));
+    auto tracker_factory = getPrimeBFSPosetTrackerFactory<std::string>(predecessors, successors, inhibited);
+    auto engine = getInfiniteBFSPosetGenFactory(
+        std::vector<std::string>{"a"}, tracker_factory());
+    auto generator = engine();
 
     std::vector<Poset<std::string>> posets;
     while (generator.next()) posets.push_back(generator.get_value());

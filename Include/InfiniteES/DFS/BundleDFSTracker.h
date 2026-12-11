@@ -55,9 +55,12 @@ private:
         std::vector<Event> touched_events;
     };
 
+protected:
     BundleGetter get_bundles_;
     SuccessorGetter get_successors_;
     InhibitorGetter get_inhibited_by_;
+
+private:
     std::unordered_map<Event, EventState> states_;
     std::vector<UndoFrame> undo_stack_;
 
@@ -190,6 +193,7 @@ public:
         for (const auto &event : undo.touched_events)
             garbage_collect_if_idle(event);
     }
+
 };
 
 template <typename EventSet, typename BundleGetter, typename SuccessorGetter, typename InhibitorGetter>

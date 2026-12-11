@@ -29,7 +29,7 @@ TEST(TraceBasedConfigGenEngineTest, AdaptsInfiniteDfsTraceSequences)
 
     auto trackerFactory = getBundleDFSTrackerFactory<EventSet>(
         get_bundles, get_successors, get_inhibitors);
-    auto traceFactory = getDFSTraceGenFactory<EventSet>(
+    auto traceFactory = getInfiniteDFSTraceGenFactory<EventSet>(
         trackerFactory, [](const std::vector<Event> &) { return false; });
     auto configurationFactory = getTraceBasedConfigGenFactory(traceFactory);
     auto engine = configurationFactory(roots);

@@ -315,7 +315,8 @@ TEST(StableBfsTraceExplorerTest, ProducesExpectedStableTraces)
     };
 
     StableBFSTracker<int, decltype(get_stable_histories), decltype(get_successors), decltype(get_stable_conflicts)> tracker(get_stable_histories, get_successors, get_stable_conflicts);
-    auto generator = exploreInfiniteHybridBFS(std::vector<int>{1, 2, 4}, tracker);
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<int>{1, 2, 4}, tracker);
+    auto generator = engine();
 
     std::vector<std::vector<int>> traces;
     while (generator.next())
@@ -350,7 +351,8 @@ TEST(StableBfsTraceExplorerTest, DoesNotDuplicateTraceWhenAlreadyEnabledSuccesso
     };
 
     using Tracker = StableBFSTracker<std::string, decltype(histories), decltype(successors), decltype(conflicts)>;
-    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"a", "b", "c"}, Tracker(histories, successors, conflicts));
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<std::string>{"a", "b", "c"}, Tracker(histories, successors, conflicts));
+    auto generator = engine();
 
     std::vector<std::vector<std::string>> traces;
     while (generator.next()) traces.push_back(generator.get_value());

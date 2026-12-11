@@ -2,9 +2,9 @@
 #include <gmock/gmock.h>
 #include <vector>
 
-#include "FiniteES/BundleKahnDFSTracker.h"
-#include "FiniteES/StableKahnDFSTracker.h"
-#include "FiniteES/DeadlockChecker.h"
+#include "FiniteES/DFS/BundleKahnDFSTracker.h"
+#include "FiniteES/DFS/StableKahnDFSTracker.h"
+#include "FiniteES/DFS/DeadlockChecker.h"
 
 TEST(DeadlockCheckerStableTest, RecognizesDeadlockFreeStableStructure)
 {

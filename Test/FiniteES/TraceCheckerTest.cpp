@@ -3,8 +3,8 @@
 #include <vector>
 #include <algorithm>
 #include <cassert>
-#include "FiniteES/BundleKahnDFSTracker.h"
-#include "FiniteES/TraceChecker.h"
+#include "FiniteES/DFS/BundleKahnDFSTracker.h"
+#include "FiniteES/DFS/TraceChecker.h"
 
 TEST(BundleTraceExplorerTest, ProducesExpectedBundleTraces)
 {

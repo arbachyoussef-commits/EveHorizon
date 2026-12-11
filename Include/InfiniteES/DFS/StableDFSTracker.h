@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <iterator>
+#include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -41,6 +44,14 @@ private:
                    std::ranges::any_of(missing_per_enabling_set, [](std::size_t missing)
                                        { return missing == 0; });
         }
+
+        std::optional<std::size_t> get_satisfied_set_index() const
+        {
+            for (std::size_t i = 0; i < missing_per_enabling_set.size(); ++i)
+                if (missing_per_enabling_set[i] == 0)
+                    return i;
+            return std::nullopt;
+        }
     };
 
     struct CounterUndo
@@ -58,9 +69,9 @@ private:
     };
 
     EnablersGetter get_enablers_;
+    std::unordered_map<Event, EventState> states_;
     SuccessorGetter get_successors_;
     ConflictGetter get_conflicts_;
-    std::unordered_map<Event, EventState> states_;
     std::vector<UndoFrame> undo_stack_;
 
     EventState make_initial_state(const Event &event) const
@@ -137,7 +148,7 @@ public:
         }
 
         newly_enabled.clear();
-        
+
         for (const auto &successor : get_successors_(fired_event))
         {
             auto &state = ensure_state_registered(successor);
@@ -183,6 +194,24 @@ public:
         for (const auto &event : undo.touched_events)
             garbage_collect_if_idle(event);
     }
+
+    void poset_predecessors(const Event &event, std::vector<Event> &predecessors) const
+    {
+        predecessors.clear();
+        const auto state = states_.find(event);
+        if (state == states_.end())
+            throw std::runtime_error("poset_predecessors called on unregistered node");
+
+        const auto index = state->second.get_satisfied_set_index();
+        if (!index)
+            throw std::runtime_error("poset_predecessors called on node with no satisfied enabling set");
+
+        auto &&enabling_sets = get_enablers_(event);
+        auto iterator = std::ranges::begin(enabling_sets);
+        std::advance(iterator, *index);
+        predecessors.insert(predecessors.end(), std::begin(*iterator), std::end(*iterator));
+    }
+
 };
 
 template <typename EventSet, typename EnablersGetter, typename SuccessorGetter, typename ConflictGetter>

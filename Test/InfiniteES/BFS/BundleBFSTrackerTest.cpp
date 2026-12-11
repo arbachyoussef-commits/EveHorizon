@@ -280,7 +280,8 @@ TEST(BundleBfsTraceExplorerTest, ProducesExpectedBundleTraces)
     };
 
     BundleBFSTracker<std::string, decltype(get_bundles), decltype(get_successors), decltype(get_conflicts)> tracker(get_bundles, get_successors, get_conflicts);
-    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto generator = engine();
 
     std::vector<std::vector<std::string>> traces;
     while (generator.next())
@@ -317,7 +318,8 @@ TEST(BundleBfsTraceExplorerTest, DoesNotDuplicateTraceForAlreadyEnabledSuccessor
     };
     BundleBFSTracker<std::string, decltype(bundles), decltype(successors), decltype(no_conf)>
         tracker(bundles, successors, no_conf);
-    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"a", "c"}, tracker);
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<std::string>{"a", "c"}, tracker);
+    auto generator = engine();
 
     std::vector<std::vector<std::string>> traces;
     while (generator.next()) traces.push_back(generator.get_value());
@@ -381,7 +383,8 @@ TEST(BundleBfsTraceExplorerTest, ProducesExpectedExtendedBundleTraces)
     };
 
     BundleBFSTracker<std::string, decltype(get_bundles), decltype(get_successors), decltype(get_inhibited_by)> tracker(get_bundles, get_successors, get_inhibited_by);
-    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<std::string>{"e1", "e2", "e3"}, tracker);
+    auto generator = engine();
 
     std::vector<std::vector<std::string>> traces;
     while (generator.next())

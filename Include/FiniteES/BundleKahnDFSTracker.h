@@ -41,6 +41,7 @@ class BundleKahnDFSTracker
         }
     };
 
+protected:
     std::unordered_map<Event, NodeState> registry;
     std::vector<Bundle> all_bundles;
     InhibitedGetter inhibited_by;
@@ -107,19 +108,6 @@ public:
         s.fired = false;
     }
     
-    auto poset_predecessors(const Event &e) const
-    {
-        //Return all events of all enabling bundes, and all events inhibited by e. The actual predecessors in a configurations will be considered by filtering out the ones that do not belong to the configuration.
-        std::vector<Event> predecessors;
-
-        for (auto &&b : get_bundles(e))
-            predecessors.insert(predecessors.end(), std::begin(b), std::end(b));
-        
-        for(const auto &inh : inhibited_by(e))
-            predecessors.push_back(inh);
-
-        return predecessors;
-    }
 };
 
 /**

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <optional>
 #include "CommonConcepts.h"
+#include "FiniteES/DFS/concepts.h"
 
 template <class Event>
 struct TraceCheckResult

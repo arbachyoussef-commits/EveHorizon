@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-#include "FiniteES/BundleKahnDFSTracker.h"
-#include "FiniteES/DFSTraceGenerator.h"
+#include "FiniteES/DFS/BundleKahnDFSTracker.h"
+#include "FiniteES/DFS/DFSTraceGenerator.h"
 
 using testing::UnorderedElementsAreArray;
 
@@ -86,7 +86,7 @@ TEST(DualKahnDFSTrackerTest, GeneratesAllFiniteTracesWithoutRepeatingEvents)
     };
 
     auto tracker_factory = getDualKahnDFSTrackerFactory(bundles, no_inhibited);
-    auto engine = getDFSTraceGenFactory(tracker_factory)(events);
+    auto engine = getFiniteDFSTraceGenFactory(tracker_factory)(events);
     auto generator = engine();
 
     std::vector<std::vector<std::string>> traces;

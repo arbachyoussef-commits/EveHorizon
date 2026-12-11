@@ -187,8 +187,11 @@ TEST(StableBFSPosetTrackerTest, GeneratesPosetsWithStableAlternativeHistories)
         if (n == "c") return {"b"};
         return {};
     };
-    using Tracker = StableBFSPosetTracker<std::string, decltype(histories), decltype(successors), decltype(conflicts)>;
-    auto generator = exploreInfiniteHybridBFSPosets(std::vector<std::string>{"a", "b", "c"}, Tracker(histories, successors, conflicts));
+    auto tracker_factory = getStableBFSPosetTrackerFactory<std::string>(
+        histories, successors, conflicts);
+    auto engine = getInfiniteBFSPosetGenFactory(
+        std::vector<std::string>{"a", "b", "c"}, tracker_factory());
+    auto generator = engine();
 
     std::vector<Poset<std::string>> posets;
     while (generator.next()) posets.push_back(generator.get_value());

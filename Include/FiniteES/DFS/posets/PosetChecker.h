@@ -1,6 +1,6 @@
 #pragma once
 
-#include "FiniteES/concepts.h"
+#include "FiniteES/DFS/concepts.h"
 #include "Util.h"
 
 template <class Event>

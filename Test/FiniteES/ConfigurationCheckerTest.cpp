@@ -5,11 +5,11 @@
 #include <set>
 #include <map>
 #include <tuple> // For std::pair in dfs_stack
-#include "FiniteES/ConfigurationChecker.h"
-#include "FiniteES/PrimeKahnDFSTracker.h"
-#include "FiniteES/StableKahnDFSTracker.h"
-#include "FiniteES/BundleKahnDFSTracker.h"
-#include "FiniteES/DFSTraceGenerator.h"
+#include "FiniteES/DFS/ConfigurationChecker.h"
+#include "FiniteES/DFS/PrimeKahnDFSTracker.h"
+#include "FiniteES/DFS/StableKahnDFSTracker.h"
+#include "FiniteES/DFS/BundleKahnDFSTracker.h"
+#include "FiniteES/DFS/DFSTraceGenerator.h"
 
 TEST(ConfigurationCheckerPrimeTest, IsConfigurationChecksPrimeES)
 {
@@ -38,7 +38,7 @@ TEST(ConfigurationCheckerPrimeTest, IsConfigurationChecksPrimeES)
     };
 
     auto trackerFactory = getPrimeKahnDFSTrackerFactory(get_prime_predecessors_global, get_prime_conflicts_global);
-    auto trace_gen_factory = getDFSTraceGenFactory(trackerFactory);
+    auto trace_gen_factory = getFiniteDFSTraceGenFactory(trackerFactory);
 
     // Test Cases
     // PES: 1->3, 2->3, 3->5; 1#4, 2#4
@@ -92,7 +92,7 @@ TEST(ConfigurationCheckerStableTest, IsConfigurationChecksStableES)
     };
 
     auto trackerFactory = getStableKahnDFSTrackerFactory(get_stable_histories, get_stable_conflicts);
-    auto trace_gen_factory = getDFSTraceGenFactory(trackerFactory);
+    auto trace_gen_factory = getFiniteDFSTraceGenFactory(trackerFactory);
 
     EXPECT_TRUE(isConfiguration(std::vector<int>({}), trace_gen_factory).is_config);
     // --- Valid configurations ---
@@ -147,7 +147,7 @@ TEST(ConfigurationCheckerBundleTest, IsConfigurationChecksBundleES)
     };
 
     auto trackerFactory = getBundleKahnDFSTrackerFactory(get_bundles, get_conflicts);
-    auto trace_gen_factory = getDFSTraceGenFactory(trackerFactory);
+    auto trace_gen_factory = getFiniteDFSTraceGenFactory(trackerFactory);
 
     // --- Valid configurations ---
     EXPECT_TRUE(isConfiguration(std::vector<int>({}), trace_gen_factory).is_config);
@@ -187,7 +187,7 @@ TEST(ConfigurationCheckerBundleTest, IsConfigurationChecksExtendedBundleES)
     };
 
     auto trackerFactory = getBundleKahnDFSTrackerFactory(get_bundles, inhibited_by);
-    auto trace_gen_factory = getDFSTraceGenFactory(trackerFactory);
+    auto trace_gen_factory = getFiniteDFSTraceGenFactory(trackerFactory);
 
     // --- Valid configurations ---
     EXPECT_TRUE(isConfiguration<true>(std::vector<int>({}), trace_gen_factory).is_config);

@@ -135,12 +135,29 @@ using PathNode = bfs_generator_detail::PathNode<Node, false>;
 template <typename Node, typename LocalBFSTracker>
 using BFSBranchState = bfs_generator_detail::BranchState<Node, LocalBFSTracker, false>;
 
+template <typename Event, typename LocalBFSTracker, bool TrackPredecessors>
+class BFSGenEngine
+{
+    std::vector<Event> initial_roots_;
+    LocalBFSTracker initial_tracker_;
+
+public:
+    BFSGenEngine(std::vector<Event> initial_roots, LocalBFSTracker initial_tracker)
+        : initial_roots_(std::move(initial_roots)), initial_tracker_(std::move(initial_tracker)) {}
+
+    auto operator()() const
+    {
+        return bfs_generator_detail::explore<TrackPredecessors>(initial_roots_, initial_tracker_);
+    }
+};
+
 /** Generate BFS prefixes as event sequences. */
 template <typename Node, typename LocalBFSTracker>
     requires BFSTracker<LocalBFSTracker, Node>
-TraceGenerator<Node> exploreInfiniteHybridBFS(
+auto getInfiniteBFSTraceGenFactory(
     std::vector<Node> initialRoots,
     LocalBFSTracker initialTracker)
 {
-    return bfs_generator_detail::explore<false>(std::move(initialRoots), std::move(initialTracker));
+    return BFSGenEngine<Node, LocalBFSTracker, false>(
+        std::move(initialRoots), std::move(initialTracker));
 }

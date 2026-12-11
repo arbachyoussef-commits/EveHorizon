@@ -4,7 +4,7 @@
 #include <coroutine>
 #include <vector>
 
-#include "FiniteES/concepts.h"
+#include "FiniteES/DFS/concepts.h"
 #include "Util.h"
 
 template <typename Node>
@@ -134,11 +134,11 @@ struct DFSTraceGenEngine
     }
 };
 
-template <bool GeneratePredecessors = false, class TrackerFactory>
-auto getDFSTraceGenFactory(TrackerFactory trackerFactory)
+template <class TrackerFactory>
+auto getFiniteDFSTraceGenFactory(TrackerFactory trackerFactory)
 {
     return [trackerFactory](auto &&events)
     {
-        return DFSTraceGenEngine<decltype(events), TrackerFactory, GeneratePredecessors>(std::forward<decltype(events)>(events), trackerFactory);
+        return DFSTraceGenEngine<decltype(events), TrackerFactory, false>(std::forward<decltype(events)>(events), trackerFactory);
     };
 }

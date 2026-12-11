@@ -36,7 +36,10 @@ private:
         }
     };
 
+protected:
     PredGetter get_predecessors_;
+
+private:
     SuccGetter get_successors_;
     ConflictGetter get_conflicts_;
 
@@ -158,6 +161,7 @@ public:
         // Reclaim the backtracked node frame if it hits structural baseline
         garbage_collect_if_idle(firedNode);
     }
+
 };
 
 // --- CONVENIENCE DEDUCTION FACTORY ---

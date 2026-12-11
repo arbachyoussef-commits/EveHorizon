@@ -65,9 +65,11 @@ TEST(FlowBFSPosetTrackerTest, ProjectsUnfiredCausalPredecessorsFromPosets)
         return {};
     };
 
-    using Tracker = FlowBFSPosetTracker<std::string, decltype(get_predecessors), decltype(get_successors), decltype(get_conflicts)>;
-    auto generator = exploreInfiniteHybridBFSPosets(std::vector<std::string>{"a", "b", "c"},
-                                                     Tracker(get_predecessors, get_successors, get_conflicts));
+    auto tracker_factory = getFlowBFSPosetTrackerFactory<std::string>(
+        get_predecessors, get_successors, get_conflicts);
+    auto engine = getInfiniteBFSPosetGenFactory(
+        std::vector<std::string>{"a", "b", "c"}, tracker_factory());
+    auto generator = engine();
 
     std::vector<Poset<std::string>> posets;
     while (generator.next()) posets.push_back(generator.get_value());

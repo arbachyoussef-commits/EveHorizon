@@ -3,8 +3,8 @@
 #include <unordered_set>
 #include <vector>
 
-#include "FiniteES/DFSTraceGenerator.h"
-#include "FiniteES/PrimeKahnDFSTracker.h"
+#include "FiniteES/DFS/DFSTraceGenerator.h"
+#include "FiniteES/DFS/PrimeKahnDFSTracker.h"
 #include "TraceBasedConfigGenEngine.h"
 
 TEST(TraceBasedConfigGenEngineTest, EmitsEachUnorderedConfigurationOnce)
@@ -24,7 +24,7 @@ TEST(TraceBasedConfigGenEngineTest, EmitsEachUnorderedConfigurationOnce)
     };
 
     auto trackerFactory = getPrimeKahnDFSTrackerFactory(get_predecessors, get_conflicts);
-    auto traceFactory = getDFSTraceGenFactory(trackerFactory);
+    auto traceFactory = getFiniteDFSTraceGenFactory(trackerFactory);
     auto configurationFactory = getTraceBasedConfigGenFactory(traceFactory);
     auto engine = configurationFactory(events);
     auto generator = engine();

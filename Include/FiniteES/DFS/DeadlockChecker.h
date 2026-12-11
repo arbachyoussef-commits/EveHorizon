@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <set>
 #include <ranges>
-#include "DFSTraceGenerator.h"
+#include "FiniteES/DFS/DFSTraceGenerator.h"
 #include "CommonConcepts.h"
 
 /**
@@ -62,7 +62,7 @@ auto isDeadlockFree(EventSet &&allEvents, const TrackerFactory &trackerFactory, 
     using Event = std::ranges::range_value_t<EventSet>;
 
     // 1. Launch the DFS Generator
-    auto traceEngine = getDFSTraceGenFactory(trackerFactory)(allEvents);
+    auto traceEngine = getFiniteDFSTraceGenFactory(trackerFactory)(allEvents);
     auto gen = traceEngine();
 
     // 2. Either the trace is not maximal, or it is complete

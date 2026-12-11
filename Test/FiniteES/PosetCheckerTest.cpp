@@ -1,7 +1,9 @@
 #include "gtest/gtest.h"
-#include "FiniteES/PosetChecker.h"
-#include "FiniteES/DFSTraceGenerator.h"
-#include "FiniteES/PrimeKahnDFSTracker.h"
+#include "FiniteES/DFS/posets/PosetChecker.h"
+#include "FiniteES/DFS/DFSTraceGenerator.h"
+#include "FiniteES/DFS/PrimeKahnDFSTracker.h"
+#include "FiniteES/DFS/posets/DFSPosetGenerator.h"
+#include "FiniteES/DFS/posets/PosetTrackers.h"
 
 namespace
 {
@@ -23,8 +25,8 @@ namespace
         return {};
     };
 
-    auto trackerFactory = getPrimeKahnDFSTrackerFactory<true>(pred, conflicts);
-    auto engineFactory = getDFSTraceGenFactory<true>(trackerFactory);
+    auto trackerFactory = getPrimeKahnDFSPosetTrackerFactory(pred, conflicts);
+    auto engineFactory = getFiniteDFSPosetGenFactory(trackerFactory);
 }
 
 TEST(PosetCheckerTest, EmptyPosetIsPoset)

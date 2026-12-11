@@ -2,8 +2,8 @@
 #include <gmock/gmock.h>
 #include <string>
 #include <vector>
-#include "FiniteES/PrimeKahnDFSTracker.h"
-#include "FiniteES/DFSTraceGenerator.h"
+#include "FiniteES/DFS/PrimeKahnDFSTracker.h"
+#include "FiniteES/DFS/DFSTraceGenerator.h"
 
 using testing::UnorderedElementsAreArray;
 
@@ -96,7 +96,7 @@ TEST(PrimeKahnTraceExplorerTest, ComplexCausalityAndConflictProducesExpectedTrac
     };
 
     auto trackerFactory = getPrimeKahnDFSTrackerFactory(pred, conflicts);
-    auto engine = getDFSTraceGenFactory(trackerFactory)(events);
+    auto engine = getFiniteDFSTraceGenFactory(trackerFactory)(events);
     auto generator = engine();
 
     std::vector<std::vector<std::string>> maximalTraces, traces;
@@ -124,82 +124,4 @@ TEST(PrimeKahnTraceExplorerTest, ComplexCausalityAndConflictProducesExpectedTrac
 
     ASSERT_THAT(traces, UnorderedElementsAreArray(expected));
     ASSERT_THAT(maximalTraces, UnorderedElementsAreArray(expectedMaximal));
-}
-
-TEST(PrimeKahnTraceExplorerTest, ComplexCausalityAndConflictProducesExpectedPosets)
-{
-    std::vector<std::string> events = {"e1", "e2", "e3", "e4"};
-
-    auto pred = [](const std::string &n) -> std::vector<std::string>
-    {
-        if (n == "e3")
-            return {"e1", "e2"};
-        return {};
-    };
-
-    auto conflicts = [](const std::string &n) -> std::vector<std::string>
-    {
-        if (n == "e4")
-            return {"e3"};
-        if (n == "e3")
-            return {"e4"};
-        return {};
-    };
-
-    auto trackerFactory = getPrimeKahnDFSTrackerFactory<true>(pred, conflicts);
-    auto engine = getDFSTraceGenFactory<true>(trackerFactory)(events);
-    auto generator = engine();
-
-    std::vector<Poset<std::string>> posets;
-    while (generator.next())
-    {
-        auto result = generator.move_value();
-        posets.push_back(result);
-    }
-
-    auto expected = std::vector<Poset<std::string>>{
-        Poset<std::string>{},
-        Poset<std::string>{{"e1"},{}},
-        Poset<std::string>{{"e2"},{}},
-        Poset<std::string>{{"e4"},{}},
-        Poset<std::string>{{"e2", "e4"},{}},
-        Poset<std::string>{{"e2", "e4"},{}},   //trace "e4", "e2"
-        Poset<std::string>{{"e1", "e4"},{}},
-        Poset<std::string>{{"e1", "e4"},{}},   //trace "e4", "e1"
-        Poset<std::string>{{"e1", "e2"},{}},
-        Poset<std::string>{{"e1", "e2"},{}},   //trace "e2", "e1"
-        Poset<std::string>{{"e1", "e2", "e3"}, {{"e1", "e3"}, {"e2", "e3"}}},
-        Poset<std::string>{{"e1", "e2", "e3"}, {{"e1", "e3"}, {"e2", "e3"}}}, //trace "e2", "e1", "e3"
-        Poset<std::string>{{"e1", "e2", "e4"},{}},
-        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e1", "e4", "e2"
-        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e2", "e1", "e4"
-        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e2", "e4", "e1"
-        Poset<std::string>{{"e1", "e2", "e4"},{}}, //trace "e4", "e1", "e2"
-        Poset<std::string>{{"e1", "e2", "e4"},{}}};    //trace "e4", "e2", "e1"
-
-    ASSERT_THAT(posets, UnorderedElementsAreArray(expected)) << "The generated posets do not match the expected posets:\nExpected: " << posetsToString(expected) << "\nActual: " << posetsToString(posets);
-}
-
-TEST(PrimeKahnTraceExplorerTest, TransitiveCausalityProducesTransitivePosetOrder)
-{
-    const std::vector<std::string> events{"a", "b", "c"};
-    auto predecessors = [](const std::string &event) -> std::vector<std::string>
-    {
-        if (event == "b") return {"a"};
-        if (event == "c") return {"a", "b"};
-        return {};
-    };
-    auto conflicts = [](const std::string &) -> std::vector<std::string>
-    { return {}; };
-
-    auto tracker_factory = getPrimeKahnDFSTrackerFactory<true>(predecessors, conflicts);
-    auto engine = getDFSTraceGenFactory<true>(tracker_factory)(events);
-    auto generator = engine();
-
-    std::vector<Poset<std::string>> posets;
-    while (generator.next()) posets.push_back(generator.move_value());
-
-    const Poset<std::string> transitive_chain{
-        {"a", "b", "c"}, {{"a", "b"}, {"a", "c"}, {"b", "c"}}};
-    EXPECT_THAT(posets, testing::Contains(transitive_chain));
 }

@@ -30,3 +30,17 @@ public:
         return materialize_range(get_causal_predecessors_(fired_event));
     }
 };
+
+template <typename Event, class PredecessorGetter, class SuccessorGetter, class ConflictsGetter>
+auto getFlowBFSPosetTrackerFactory(PredecessorGetter predecessors,
+                                   SuccessorGetter successors,
+                                   ConflictsGetter conflicts)
+{
+    return [predecessors = std::move(predecessors),
+            successors = std::move(successors),
+            conflicts = std::move(conflicts)]
+    {
+        return FlowBFSPosetTracker<Event, PredecessorGetter, SuccessorGetter, ConflictsGetter>(
+            predecessors, successors, conflicts);
+    };
+}

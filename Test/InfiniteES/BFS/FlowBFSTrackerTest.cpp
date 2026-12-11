@@ -447,7 +447,8 @@ TEST(FlowBfsTraceExplorerTest, ProducesExpectedFlowTraces)
 
     FlowBFSTracker<std::string, decltype(get_preds), decltype(get_succ), decltype(get_conflict)>
         tracker(get_preds, get_succ, get_conflict);
-    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"a", "b", "c"}, tracker);
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<std::string>{"a", "b", "c"}, tracker);
+    auto generator = engine();
 
     std::vector<std::vector<std::string>> traces;
     while (generator.next())

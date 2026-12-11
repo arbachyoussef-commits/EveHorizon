@@ -36,7 +36,8 @@ TEST(PrimeBfsTraceExplorerTest, SmokeTest)
     };
 
     PrimeBFSTracker<std::string, decltype(get_enablers), decltype(get_successors), decltype(get_conflicts)> tracker(get_enablers, get_successors, get_conflicts);
-    auto generator = exploreInfiniteHybridBFS(std::vector<std::string>{"e1", "e2", "e4"}, tracker);
+    auto engine = getInfiniteBFSTraceGenFactory(std::vector<std::string>{"e1", "e2", "e4"}, tracker);
+    auto generator = engine();
 
     std::vector<std::vector<std::string>> traces;
     while (generator.next())

@@ -15,9 +15,11 @@ using BFSPosetBranchState = bfs_generator_detail::BranchState<Event, LocalBFSTra
 template <typename InitialRoots, typename LocalBFSTracker>
     requires BFSPosetTracker<LocalBFSTracker, std::ranges::range_value_t<InitialRoots>> &&
              std::ranges::input_range<InitialRoots>
-Generator<Poset<std::ranges::range_value_t<InitialRoots>>> exploreInfiniteHybridBFSPosets(
+auto getInfiniteBFSPosetGenFactory(
     InitialRoots initialRoots,
     LocalBFSTracker initialTracker)
 {
-    return bfs_generator_detail::explore<true>(std::move(initialRoots), std::move(initialTracker));
+    using Event = std::ranges::range_value_t<InitialRoots>;
+    return BFSGenEngine<Event, LocalBFSTracker, true>(
+        materialize_range(std::move(initialRoots)), std::move(initialTracker));
 }

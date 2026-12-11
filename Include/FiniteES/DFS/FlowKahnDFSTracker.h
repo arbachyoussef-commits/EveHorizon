@@ -5,7 +5,7 @@
 #include <functional>
 #include <ranges>
 #include <unordered_map>
-#include "FiniteES/concepts.h"
+#include "FiniteES/DFS/concepts.h"
 
 template <std::ranges::input_range NodeSet, class PredecessorGetter, class ConflictGetter>
     requires EventRangeGetter<PredecessorGetter, std::ranges::range_value_t<NodeSet>> &&
@@ -43,6 +43,7 @@ class FlowKahnDFSTracker
         }
     };
 
+protected:
     std::unordered_map<Node, NodeState> registry;
     std::vector<std::reference_wrapper<SuccessorInfo>> common_successors; // Helper to be re-used in each push/pop call
     ConflictGetter get_conflicts;
@@ -163,10 +164,6 @@ public:
         state.fired = false;
     }
     
-    auto poset_predecessors(const Node &e) const
-    {
-        return get_predecessors(e);
-    }
 };
 
 auto getFlowKahnDFSTrackerFactory(auto get_preds, auto get_confs)
